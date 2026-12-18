@@ -15,7 +15,7 @@
     "dev:api": "npm run dev --workspace=apps/api",
     "dev:worker": "npm run dev --workspace=apps/worker",
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/prompts && npm run build --workspace=apps/api && npm run build --workspace=apps/worker && npm run build --workspace=apps/web",
-    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=packages/prompts && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/worker && npm run typecheck --workspace=apps/web",
+    "typecheck": "npm run build --workspace=packages/shared && npm run build --workspace=packages/prompts && npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=packages/prompts && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/worker && npm run typecheck --workspace=apps/web",
     "test": "vitest run"
   },
   "devDependencies": {
