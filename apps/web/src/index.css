@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-[#090F20] dark:text-slate-100 transition-colors duration-200;
+  }
+}
+
+@layer components {
+  .saas-card {
+    @apply bg-white dark:bg-[#111933] border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-card;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#162040] border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#1D2B53] hover:border-slate-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-navy {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 shadow-sm transition-colors;
+  }
+
+  .input-field {
+    @apply w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D142B] px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 dark:focus:border-blue-400 transition-colors;
+  }
+}
+
+/* Keep simulated handwritten paper authentic white paper & ink in dark mode */
+html.dark .paper-sheet .text-slate-900 {
+  color: #0f172a !important;
+}
+html.dark .paper-sheet .text-slate-700 {
+  color: #334155 !important;
+}
+html.dark .paper-sheet .text-slate-500 {
+  color: #64748b !important;
+}
+html.dark .paper-sheet .border-slate-300 {
+  border-color: #cbd5e1 !important;
+}
+html.dark .saas-card:not(.paper-sheet) .text-slate-900 {
+  color: #f8fafc;
+}
+html.dark .saas-card:not(.paper-sheet) .text-slate-800 {
+  color: #e2e8f0;
+}
+html.dark .saas-card:not(.paper-sheet) .text-slate-700 {
+  color: #cbd5e1;
+}
+html.dark .saas-card:not(.paper-sheet) .text-slate-600 {
+  color: #94a3b8;
+}
+html.dark .saas-card:not(.paper-sheet) .bg-slate-50,
+html.dark .saas-card:not(.paper-sheet) .bg-slate-50\/50 {
+  background-color: #0d142b;
+}
+html.dark .saas-card:not(.paper-sheet) .bg-slate-100 {
+  background-color: #162040;
+}
+html.dark .saas-card:not(.paper-sheet) .border-slate-200,
+html.dark .saas-card:not(.paper-sheet) .border-slate-100,
+html.dark .saas-card:not(.paper-sheet) .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .saas-card:not(.paper-sheet) .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b;
+}

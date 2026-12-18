@@ -1,0 +1,46 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import mongoose from 'mongoose';
+import { env } from './config/env.js';
+import { adminRouter } from './routes/adminRoutes.js';
+import { authRouter } from './routes/authRoutes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
+
+  // Strict rate limiter on auth endpoints against brute-force attacks
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many authentication attempts. Please try again later.' },
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'assessiq-api',
+      dbState: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use('/api/auth', authLimiter, authRouter);
+  app.use('/api/admin', adminRouter);
+
+  return app;
+}
