@@ -8,13 +8,16 @@ import { env } from './config/env.js';
 import { adminRouter } from './routes/adminRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 
-function isOriginAllowed(origin: string, allowedList: string[]): boolean {
+export function isOriginAllowed(origin: string, allowedList: string[]): boolean {
   if (allowedList.includes('*')) return true;
   for (const entry of allowedList) {
     if (entry === origin) return true;
     if (entry.includes('*')) {
-      const pattern = '^' + entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\\\*/g, '.*') + '$';
-      if (new RegExp(pattern).test(origin)) return true;
+      const escaped = entry
+        .split('*')
+        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('.*');
+      if (new RegExp(`^${escaped}$`).test(origin)) return true;
     }
   }
   return false;
@@ -37,7 +40,7 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
+        callback(null, false);
       },
       credentials: true,
     })
