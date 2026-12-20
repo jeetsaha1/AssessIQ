@@ -8,13 +8,37 @@ import { env } from './config/env.js';
 import { adminRouter } from './routes/adminRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 
+function isOriginAllowed(origin: string, allowedList: string[]): boolean {
+  if (allowedList.includes('*')) return true;
+  for (const entry of allowedList) {
+    if (entry === origin) return true;
+    if (entry.includes('*')) {
+      const pattern = '^' + entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\\\*/g, '.*') + '$';
+      if (new RegExp(pattern).test(origin)) return true;
+    }
+  }
+  return false;
+}
+
 export function createApp() {
   const app = express();
+  const allowedOrigins = env.CORS_ORIGIN.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Required behind Render / Vercel reverse proxies for rate-limit & secure cookies
+  app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+      origin(origin, callback) {
+        if (!origin || isOriginAllowed(origin, allowedOrigins)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
       credentials: true,
     })
   );
@@ -28,6 +52,14 @@ export function createApp() {
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many authentication attempts. Please try again later.' },
+  });
+
+  app.get('/', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'assessiq-api',
+      health: '/api/health',
+    });
   });
 
   app.get('/api/health', (_req, res) => {

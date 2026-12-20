@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --port 5174",
+    "dev:admin": "vite --port 5175 --mode admin",
     "build": "tsc -b && vite build",
+    "build:admin": "vite build --mode admin --outDir dist-admin",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

@@ -9,17 +9,36 @@ import { recordAuditLog } from '../services/auditService.js';
 
 export const authRouter = Router();
 
+type PortalKind = 'teacher' | 'admin';
+
+function resolvePortal(raw: unknown): PortalKind {
+  return raw === 'admin' ? 'admin' : 'teacher';
+}
+
+function cookieNameForPortal(portal: PortalKind): string {
+  return portal === 'admin' ? 'assessiq_admin_refresh' : 'assessiq_teacher_refresh';
+}
+
 function hashToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
 }
 
-function setRefreshCookie(res: import('express').Response, rawToken: string): void {
-  res.cookie('assessiq_refresh', rawToken, {
+function refreshCookieOptions() {
+  const sameSite: 'lax' | 'strict' | 'none' =
+    env.COOKIE_SAME_SITE ?? (env.NODE_ENV === 'production' ? 'none' : 'lax');
+  const secure = env.NODE_ENV === 'production' || sameSite === 'none';
+  return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
-    maxAge: env.JWT_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
+    sameSite,
+    secure,
     path: '/api/auth',
+  };
+}
+
+function setRefreshCookie(res: import('express').Response, portal: PortalKind, rawToken: string): void {
+  res.cookie(cookieNameForPortal(portal), rawToken, {
+    ...refreshCookieOptions(),
+    maxAge: env.JWT_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
   });
 }
 
@@ -66,7 +85,7 @@ authRouter.post('/register', validateBody(RegisterSchema), async (req, res) => {
     tokenHash: hashToken(rawRefresh),
     expiresAt: new Date(Date.now() + env.JWT_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
   });
-  setRefreshCookie(res, rawRefresh);
+  setRefreshCookie(res, 'teacher', rawRefresh);
 
   res.status(201).json({
     accessToken,
@@ -82,9 +101,11 @@ authRouter.post('/register', validateBody(RegisterSchema), async (req, res) => {
   });
 });
 
-// Password-locked Sign In (returns JWT + rotating refresh cookie directly)
+// Password-locked Sign In (supports independent teacher and admin portal cookies)
 authRouter.post('/login', validateBody(LoginSchema), async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, portal } = req.body;
+  const portalKind = resolvePortal(portal);
+
   const user = await UserModel.findOne({ email });
   if (!user) {
     res.status(401).json({ error: 'Invalid email or password' });
@@ -102,9 +123,23 @@ authRouter.post('/login', validateBody(LoginSchema), async (req, res) => {
       actor: email,
       action: 'LOGIN_FAILED_PASSWORD',
       entity: `user:${user._id}`,
+      after: { portal: portalKind },
       ip: req.ip,
     });
     res.status(401).json({ error: 'Invalid email or password' });
+    return;
+  }
+
+  // Admin portal strictly blocks non-admin Teachers
+  if (portalKind === 'admin' && user.role !== 'admin') {
+    await recordAuditLog({
+      actor: email,
+      action: 'LOGIN_FAILED_PASSWORD',
+      entity: `user:${user._id}`,
+      after: { portal: 'admin', reason: 'teacher_blocked_from_admin_portal' },
+      ip: req.ip,
+    });
+    res.status(403).json({ error: 'Access Denied: Admin Portal is restricted to Administrators only.' });
     return;
   }
 
@@ -124,18 +159,19 @@ authRouter.post('/login', validateBody(LoginSchema), async (req, res) => {
     tokenHash: hashToken(rawRefresh),
     expiresAt: new Date(Date.now() + env.JWT_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
   });
-  setRefreshCookie(res, rawRefresh);
+  setRefreshCookie(res, portalKind, rawRefresh);
 
   await recordAuditLog({
     actor: user.email,
     action: 'LOGIN_SUCCESS',
     entity: `user:${user._id}`,
-    after: { role: user.role },
+    after: { role: user.role, portal: portalKind },
     ip: req.ip,
   });
 
   res.json({
     accessToken,
+    portal: portalKind,
     user: {
       id: user._id,
       name: user.name,
@@ -149,9 +185,11 @@ authRouter.post('/login', validateBody(LoginSchema), async (req, res) => {
   });
 });
 
-// Rotating Refresh Token
+// Rotating Refresh Token (isolated per portal)
 authRouter.post('/refresh', async (req, res) => {
-  const raw = req.cookies?.assessiq_refresh as string | undefined;
+  const portalKind = resolvePortal(req.query.portal ?? req.body?.portal);
+  const cookieName = cookieNameForPortal(portalKind);
+  const raw = req.cookies?.[cookieName] as string | undefined;
   if (!raw) {
     res.status(401).json({ error: 'Refresh token missing' });
     return;
@@ -172,13 +210,18 @@ authRouter.post('/refresh', async (req, res) => {
     return;
   }
 
+  if (portalKind === 'admin' && user.role !== 'admin') {
+    res.status(403).json({ error: 'Administrator privileges required' });
+    return;
+  }
+
   const newRaw = crypto.randomBytes(40).toString('hex');
   await RefreshTokenModel.create({
     userId: user._id,
     tokenHash: hashToken(newRaw),
     expiresAt: new Date(Date.now() + env.JWT_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
   });
-  setRefreshCookie(res, newRaw);
+  setRefreshCookie(res, portalKind, newRaw);
 
   const accessToken = signAccessToken({
     sub: String(user._id),
@@ -186,15 +229,30 @@ authRouter.post('/refresh', async (req, res) => {
     role: user.role,
     name: user.name,
   });
-  res.json({ accessToken });
+  res.json({
+    accessToken,
+    portal: portalKind,
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      mobile: user.mobile,
+      institution: user.institution,
+      department: user.department,
+      role: user.role,
+      isPrimaryAdmin: user.isPrimaryAdmin,
+    },
+  });
 });
 
 authRouter.post('/logout', async (req, res) => {
-  const raw = req.cookies?.assessiq_refresh as string | undefined;
+  const portalKind = resolvePortal(req.query.portal ?? req.body?.portal);
+  const cookieName = cookieNameForPortal(portalKind);
+  const raw = req.cookies?.[cookieName] as string | undefined;
   if (raw) {
     await RefreshTokenModel.updateOne({ tokenHash: hashToken(raw) }, { $set: { revoked: true } });
   }
-  res.clearCookie('assessiq_refresh', { path: '/api/auth' });
+  res.clearCookie(cookieName, refreshCookieOptions());
   res.json({ ok: true });
 });
 

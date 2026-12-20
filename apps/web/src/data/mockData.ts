@@ -43,6 +43,7 @@ export const INITIAL_USERS = [
     status: 'Active' as const,
     addedBy: 'System Owner (You)',
     createdAt: '2026-12-03',
+    lastLogin: '2026-12-19 19:45',
     authProvider: 'Password Protected',
   },
   {
@@ -57,6 +58,7 @@ export const INITIAL_USERS = [
     status: 'Active' as const,
     addedBy: 'System Owner (You)',
     createdAt: '2026-12-05',
+    lastLogin: '2026-12-18 16:20',
     authProvider: 'Password Protected',
   },
   {
@@ -71,6 +73,7 @@ export const INITIAL_USERS = [
     status: 'Active' as const,
     addedBy: 'Self Registered (Teacher)',
     createdAt: '2026-12-08',
+    lastLogin: 'Never',
     authProvider: 'Password Protected',
   },
 ];

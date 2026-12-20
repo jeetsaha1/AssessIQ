@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { AdminCreateUserSchema, USER_ROLES } from '@aims/shared';
 import { requireAuth, requireRole, validateBody } from '../middleware/auth.js';
-import { UserModel } from '../models/index.js';
+import { AuditLogModel, UserModel } from '../models/index.js';
 import { recordAuditLog } from '../services/auditService.js';
 
 export const adminRouter = Router();
@@ -14,6 +14,24 @@ adminRouter.use(requireAuth, requireRole('admin'));
 adminRouter.get('/users', async (_req, res) => {
   const users = await UserModel.find().select('-passwordHash').sort({ createdAt: -1 });
   res.json({ users });
+});
+
+adminRouter.get('/activity', async (_req, res) => {
+  const logs = await AuditLogModel.find({
+    action: {
+      $in: [
+        'LOGIN_SUCCESS',
+        'LOGIN_FAILED_PASSWORD',
+        'USER_REGISTERED',
+        'ADMIN_CREATED_USER',
+        'ADMIN_CHANGED_ROLE',
+        'ADMIN_CHANGED_STATUS',
+      ],
+    },
+  })
+    .sort({ at: -1 })
+    .limit(50);
+  res.json({ logs });
 });
 
 // Only an existing Admin can create another Admin (or Teacher)

@@ -178,7 +178,25 @@ export interface PlatformUser {
   status: 'Active' | 'Suspended';
   addedBy: string;
   createdAt: string;
+  lastLogin?: string;
   authProvider: string;
+}
+
+export interface AdminActivityLog {
+  id: string;
+  actor: string;
+  actorName?: string;
+  role: 'Administrator' | 'Teacher' | 'Unknown';
+  action:
+    | 'LOGIN_SUCCESS'
+    | 'LOGIN_FAILED_PASSWORD'
+    | 'USER_REGISTERED'
+    | 'ADMIN_CREATED_USER'
+    | 'ADMIN_CHANGED_ROLE'
+    | 'ADMIN_CHANGED_STATUS';
+  detail: string;
+  ip?: string;
+  at: string;
 }
 
 

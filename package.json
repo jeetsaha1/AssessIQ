@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=apps/web",
+    "dev:admin": "npm run dev:admin --workspace=apps/web",
     "dev:api": "npm run dev --workspace=apps/api",
     "dev:worker": "npm run dev --workspace=apps/worker",
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/prompts && npm run build --workspace=apps/api && npm run build --workspace=apps/worker && npm run build --workspace=apps/web",

@@ -1,30 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Eye,
   EyeOff,
   ArrowRight,
-  ShieldCheck,
   Lock,
   Sun,
   Moon,
   AlertTriangle,
-  Crown,
-  UserCheck,
   Loader2,
 } from 'lucide-react';
 import { useAppState } from '../../context/AppStateContext';
 import { useTheme } from '../../context/ThemeContext';
+import { ADMIN_SITE_URL, IS_ADMIN_PORTAL } from '../../config/portal';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { loginWithPassword, pushToast, logSecurityEvent } = useAppState();
+  const location = useLocation();
+  const { isAuthenticated, authLoading, teacher, loginWithPassword, pushToast, logSecurityEvent } =
+    useAppState();
   const { theme, toggleTheme } = useTheme();
 
-  const [email, setEmail] = useState('admin@stxavier.edu');
-  const [password, setPassword] = useState('AdminSecure@2026');
-  const [remember, setRemember] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [rememberUntilLogout, setRememberUntilLogout] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -38,6 +38,13 @@ export const LoginPage: React.FC = () => {
     return () => clearTimeout(t);
   }, [lockoutSeconds]);
 
+  // If already signed in (remembered until explicit logout), go straight to intended page or role home
+  if (!authLoading && isAuthenticated) {
+    const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    const target = fromPath || (IS_ADMIN_PORTAL && teacher.role === 'Administrator' ? '/admin' : '/dashboard');
+    return <Navigate to={target} replace />;
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (lockoutSeconds > 0 || submitting) return;
@@ -45,7 +52,7 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     setErrorMsg('');
 
-    const res = await loginWithPassword(email, password);
+    const res = await loginWithPassword(email, password, rememberUntilLogout);
     setSubmitting(false);
 
     if (!res.ok || !res.user) {
@@ -71,14 +78,20 @@ export const LoginPage: React.FC = () => {
       event: `${res.user.role} signed in`,
       channel: 'Workspace',
       status: 'Verified',
-      detail: `Password-verified sign-in for ${res.user.email}`,
+      detail: `Persistent password-verified sign-in for ${res.user.email}`,
     });
     pushToast({
       type: 'success',
       title: `Signed in as ${res.user.role}`,
-      description: `Welcome, ${res.user.name}.`,
+      description: `Welcome back, ${res.user.name}. Your session is remembered until you log out.`,
     });
-    navigate(res.user.role === 'Administrator' ? '/admin' : '/dashboard');
+
+    const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    if (fromPath && !(fromPath === '/admin' && res.user.role !== 'Administrator')) {
+      navigate(fromPath, { replace: true });
+    } else {
+      navigate(IS_ADMIN_PORTAL && res.user.role === 'Administrator' ? '/admin' : '/dashboard', { replace: true });
+    }
   };
 
   return (
@@ -101,52 +114,13 @@ export const LoginPage: React.FC = () => {
           </div>
           <span>AssessIQ</span>
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Sign In</h1>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Sign In to Your Account</h1>
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          Password-locked profile access with strict Administrator &amp; Teacher separation
+          Your Admin or Teacher identity is remembered securely until you sign out
         </p>
       </div>
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md saas-card p-6 sm:p-7 space-y-5">
-        {/* Quick Demo Profile Selector */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Quick Fill Profile
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@stxavier.edu');
-                setPassword('AdminSecure@2026');
-                setErrorMsg('');
-              }}
-              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
-                email === 'admin@stxavier.edu'
-                  ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Crown className="h-3.5 w-3.5" /> Admin (You)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('ananya.kulkarni@stxavier.edu');
-                setPassword('Teacher@2026');
-                setErrorMsg('');
-              }}
-              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
-                email === 'ananya.kulkarni@stxavier.edu'
-                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <UserCheck className="h-3.5 w-3.5" /> Sample Teacher
-            </button>
-          </div>
-        </div>
-
         {(errorMsg || lockoutSeconds > 0) && (
           <div className="rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 px-3 py-2.5 flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -166,6 +140,7 @@ export const LoginPage: React.FC = () => {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@institution.edu"
@@ -185,6 +160,7 @@ export const LoginPage: React.FC = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
@@ -204,24 +180,29 @@ export const LoginPage: React.FC = () => {
           <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
             <input
               type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
+              checked={rememberUntilLogout}
+              onChange={(e) => setRememberUntilLogout(e.target.checked)}
               className="rounded border-slate-300 text-blue-600"
             />
-            Remember me on this trusted browser
+            Keep me signed in until I log out
           </label>
 
           <button type="submit" disabled={lockoutSeconds > 0 || submitting} className="btn-primary w-full py-2.5">
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            {submitting ? 'Verifying Password...' : 'Unlock & Sign In'}
+            {submitting ? 'Verifying Credentials...' : 'Unlock & Sign In'}
             {!submitting && <ArrowRight className="h-4 w-4" />}
           </button>
         </form>
 
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-            <ShieldCheck className="h-3.5 w-3.5" /> Password Locked • Strict RBAC
-          </span>
+          <a
+            href={ADMIN_SITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+          >
+            Admin Website ↗
+          </a>
           <Link to="/register" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
             Register as Teacher
           </Link>

@@ -1,0 +1,86 @@
+services:
+  # 1. AssessIQ Backend API (Node + Express + MongoDB Atlas)
+  - type: web
+    name: assessiq-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build --workspace=packages/shared && npm run build --workspace=apps/api
+    startCommand: npm run start --workspace=apps/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: CORS_ORIGIN
+        value: https://*.onrender.com,https://*.vercel.app,http://localhost:5174,http://localhost:5175
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_TTL
+        value: 15m
+      - key: JWT_REFRESH_TTL_DAYS
+        value: "7"
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL_FAST
+        value: gemini-2.5-flash
+      - key: GEMINI_MODEL_STRONG
+        value: gemini-3-flash-preview
+      - key: SEED_ADMIN_NAME
+        value: Jeet Saha
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+
+  # 2. AssessIQ Teacher Website (Evaluation Studio)
+  - type: web
+    name: assessiq-teacher
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build --workspace=apps/web
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: VITE_PORTAL
+        value: teacher
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: assessiq-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_ADMIN_URL
+        fromService:
+          type: web
+          name: assessiq-admin
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # 3. AssessIQ Administrator Website (Restricted Admin Portal)
+  - type: web
+    name: assessiq-admin
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build:admin --workspace=apps/web
+    staticPublishPath: apps/web/dist-admin
+    envVars:
+      - key: VITE_PORTAL
+        value: admin
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: assessiq-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_TEACHER_URL
+        fromService:
+          type: web
+          name: assessiq-teacher
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

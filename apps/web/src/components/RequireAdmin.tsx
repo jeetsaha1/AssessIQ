@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import { WorkspaceLayout } from './WorkspaceLayout';
 import { useAppState } from '../context/AppStateContext';
+import { ADMIN_SITE_URL, IS_ADMIN_PORTAL } from '../config/portal';
 
 export const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { teacher, logSecurityEvent } = useAppState();
@@ -38,9 +39,20 @@ export const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Return to Teacher Dashboard
             </Link>
-            <Link to="/login" className="btn-secondary text-xs">
-              Sign in as Administrator
-            </Link>
+            {IS_ADMIN_PORTAL ? (
+              <Link to="/admin/login" className="btn-secondary text-xs">
+                Sign in at Admin Portal
+              </Link>
+            ) : (
+              <a
+                href={ADMIN_SITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary text-xs"
+              >
+                Open Admin Website ↗
+              </a>
+            )}
           </div>
         </div>
       </WorkspaceLayout>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   INITIAL_EXAMINATIONS,
   INITIAL_NOTIFICATIONS,
@@ -7,6 +7,7 @@ import {
 } from '../data/mockData';
 import type {
   ActiveSession,
+  AdminActivityLog,
   AppNotification,
   Examination,
   PlatformUser,
@@ -15,6 +16,11 @@ import type {
   ToastMessage,
 } from '../types/domain';
 import { sanitizeTextInput } from '../utils/security';
+import { apiUrl, PORTAL_MODE } from '../config/portal';
+
+const STORAGE_USERS_KEY = 'assessiq_users_v2';
+const STORAGE_SESSION_KEY = `assessiq_${PORTAL_MODE}_session_v2`;
+const STORAGE_ACTIVITY_KEY = 'assessiq_admin_activity_v2';
 
 export interface TeacherProfileState {
   id: string;
@@ -28,13 +34,89 @@ export interface TeacherProfileState {
   authProvider: string;
 }
 
+const GUEST_PROFILE: TeacherProfileState = {
+  id: '',
+  name: 'Guest',
+  email: '',
+  mobile: '',
+  institution: "St. Xavier's Institute of Technology",
+  department: '',
+  role: 'Teacher',
+  isPrimaryAdmin: false,
+  authProvider: 'Not Signed In',
+};
+
+interface PersistedSession {
+  user: TeacherProfileState;
+  rememberUntilLogout: boolean;
+  signedInAt: string;
+}
+
+function loadStoredUsers(): PlatformUser[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_USERS_KEY);
+    if (!raw) return INITIAL_USERS;
+    const parsed = JSON.parse(raw) as PlatformUser[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_USERS;
+    // Ensure seeded accounts always exist if missing from older local storage
+    const merged = [...parsed];
+    for (const seed of INITIAL_USERS) {
+      if (!merged.some((u) => u.email.toLowerCase() === seed.email.toLowerCase())) {
+        merged.push(seed);
+      }
+    }
+    return merged;
+  } catch {
+    return INITIAL_USERS;
+  }
+}
+
+function loadStoredSession(): PersistedSession | null {
+  try {
+    const localRaw = localStorage.getItem(STORAGE_SESSION_KEY);
+    if (localRaw) {
+      const parsed = JSON.parse(localRaw) as PersistedSession;
+      if (parsed?.user?.email) return parsed;
+    }
+    const sessionRaw = sessionStorage.getItem(STORAGE_SESSION_KEY);
+    if (sessionRaw) {
+      const parsed = JSON.parse(sessionRaw) as PersistedSession;
+      if (parsed?.user?.email) return parsed;
+    }
+  } catch {
+    // Ignore corrupted storage
+  }
+  return null;
+}
+
+function persistSession(session: PersistedSession | null): void {
+  try {
+    localStorage.removeItem(STORAGE_SESSION_KEY);
+    sessionStorage.removeItem(STORAGE_SESSION_KEY);
+    if (!session) return;
+    const payload = JSON.stringify(session);
+    if (session.rememberUntilLogout) {
+      localStorage.setItem(STORAGE_SESSION_KEY, payload);
+    } else {
+      sessionStorage.setItem(STORAGE_SESSION_KEY, payload);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 interface AppStateContextValue {
+  isAuthenticated: boolean;
+  authLoading: boolean;
   teacher: TeacherProfileState;
   accessToken: string | null;
   users: PlatformUser[];
+  adminActivityLogs: AdminActivityLog[];
+  refreshAdminData: (tokenOverride?: string) => Promise<void>;
   loginWithPassword: (
     email: string,
-    password: string
+    password: string,
+    rememberUntilLogout?: boolean
   ) => Promise<{ ok: boolean; user?: TeacherProfileState; error?: string }>;
   registerTeacherAccount: (data: {
     name: string;
@@ -50,10 +132,11 @@ interface AppStateContextValue {
     mobile: string;
     department: string;
     role: 'Administrator' | 'Teacher';
-  }) => { ok: boolean; error?: string };
-  promoteTeacherToAdmin: (userId: string) => void;
-  revokeAdminRole: (userId: string) => void;
-  toggleUserStatus: (userId: string) => void;
+    temporaryPassword?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  promoteTeacherToAdmin: (userId: string) => Promise<void>;
+  revokeAdminRole: (userId: string) => Promise<void>;
+  toggleUserStatus: (userId: string) => Promise<void>;
   updateTeacherProfile: (updates: Partial<TeacherProfileState>) => void;
   examinations: Examination[];
   addExamination: (exam: Examination) => void;
@@ -83,10 +166,10 @@ const INITIAL_SECURITY_EVENTS: SecurityEvent[] = [
   {
     id: 'sec-1',
     timestamp: 'Today, 18:10',
-    event: 'Primary Administrator signed in (Password Verified)',
+    event: 'Password-locked session protection initialized',
     channel: 'Workspace',
     status: 'Verified',
-    detail: 'Authenticated admin@stxavier.edu with password lock',
+    detail: 'Persistent session tracking active across Teacher & Admin roles',
   },
   {
     id: 'sec-2',
@@ -117,22 +200,75 @@ const INITIAL_SESSIONS: ActiveSession[] = [
   },
 ];
 
+const INITIAL_ADMIN_ACTIVITY: AdminActivityLog[] = [
+  {
+    id: 'act-1',
+    actor: 'ananya.kulkarni@stxavier.edu',
+    actorName: 'Dr. Ananya Kulkarni',
+    role: 'Teacher',
+    action: 'LOGIN_SUCCESS',
+    detail: 'Signed in cleanly (Password Verified)',
+    ip: '127.0.0.1',
+    at: '2026-12-19 19:45',
+  },
+  {
+    id: 'act-2',
+    actor: 'rahul.deshmukh@stxavier.edu',
+    actorName: 'Prof. Rahul Deshmukh',
+    role: 'Teacher',
+    action: 'LOGIN_SUCCESS',
+    detail: 'Signed in cleanly (Password Verified)',
+    ip: '127.0.0.1',
+    at: '2026-12-18 16:20',
+  },
+];
+
+function loadStoredActivity(): AdminActivityLog[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_ACTIVITY_KEY);
+    if (!raw) return INITIAL_ADMIN_ACTIVITY;
+    const parsed = JSON.parse(raw) as AdminActivityLog[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_ADMIN_ACTIVITY;
+  } catch {
+    return INITIAL_ADMIN_ACTIVITY;
+  }
+}
+
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
 
+function mapApiUserToProfile(apiUser: {
+  id: string;
+  name: string;
+  email: string;
+  mobile?: string;
+  institution: string;
+  department: string;
+  role: 'admin' | 'teacher';
+  isPrimaryAdmin?: boolean;
+}): TeacherProfileState {
+  return {
+    id: apiUser.id,
+    name: apiUser.name,
+    email: apiUser.email,
+    mobile: apiUser.mobile || '',
+    institution: apiUser.institution,
+    department: apiUser.department,
+    role: apiUser.role === 'admin' ? 'Administrator' : 'Teacher',
+    isPrimaryAdmin: apiUser.isPrimaryAdmin,
+    authProvider: 'Password Protected (Verified)',
+  };
+}
+
 export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [users, setUsers] = useState<PlatformUser[]>(INITIAL_USERS);
+  const [users, setUsers] = useState<PlatformUser[]>(loadStoredUsers);
+  const [adminActivityLogs, setAdminActivityLogs] = useState<AdminActivityLog[]>(loadStoredActivity);
+  const initialStored = loadStoredSession();
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(Boolean(initialStored));
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [teacher, setTeacher] = useState<TeacherProfileState>({
-    id: INITIAL_USERS[0].id,
-    name: INITIAL_USERS[0].name,
-    email: INITIAL_USERS[0].email,
-    mobile: INITIAL_USERS[0].mobile,
-    institution: INITIAL_USERS[0].institution,
-    department: INITIAL_USERS[0].department,
-    role: INITIAL_USERS[0].role,
-    isPrimaryAdmin: INITIAL_USERS[0].isPrimaryAdmin,
-    authProvider: INITIAL_USERS[0].authProvider,
-  });
+  const [teacher, setTeacher] = useState<TeacherProfileState>(
+    initialStored ? initialStored.user : GUEST_PROFILE
+  );
 
   const [examinations, setExaminations] = useState<Examination[]>(INITIAL_EXAMINATIONS);
   const [scripts, setScripts] = useState<StudentScriptEvaluation[]>(INITIAL_SCRIPTS);
@@ -143,6 +279,198 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [sessions, setSessions] = useState<ActiveSession[]>(INITIAL_SESSIONS);
   const [firewallEnabled, setFirewallEnabled] = useState(true);
   const [idleLockMinutes, setIdleLockMinutes] = useState(30);
+
+  // Persist user directory and admin login activity across reloads
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [users]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_ACTIVITY_KEY, JSON.stringify(adminActivityLogs));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [adminActivityLogs]);
+
+  const recordAdminActivity = (entry: Omit<AdminActivityLog, 'id' | 'at'>) => {
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    setAdminActivityLogs((prev) => [
+      { ...entry, id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, at: stamp },
+      ...prev,
+    ]);
+  };
+
+  const refreshAdminData = async (tokenOverride?: string) => {
+    const token = tokenOverride || accessToken;
+    if (!token) return;
+
+    try {
+      const [uResp, aResp] = await Promise.all([
+        fetch(apiUrl('/api/admin/users'), { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(apiUrl('/api/admin/activity'), { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+
+      if (uResp.ok) {
+        const uData = (await uResp.json()) as {
+          users: Array<{
+            _id: string;
+            name: string;
+            email: string;
+            mobile?: string;
+            institution: string;
+            department: string;
+            role: 'admin' | 'teacher';
+            isPrimaryAdmin?: boolean;
+            status: 'active' | 'suspended';
+            addedBy: string;
+            createdAt: string;
+            lastLogin?: string;
+          }>;
+        };
+        if (Array.isArray(uData.users) && uData.users.length > 0) {
+          setUsers((prev) => {
+            const mapped: PlatformUser[] = uData.users.map((u) => ({
+              id: u._id,
+              name: u.name,
+              email: u.email,
+              mobile: u.mobile || '',
+              institution: u.institution,
+              department: u.department,
+              role: u.role === 'admin' ? 'Administrator' : 'Teacher',
+              isPrimaryAdmin: u.isPrimaryAdmin,
+              status: u.status === 'suspended' ? 'Suspended' : 'Active',
+              addedBy: u.addedBy,
+              createdAt: String(u.createdAt).slice(0, 10),
+              lastLogin: u.lastLogin ? new Date(u.lastLogin).toISOString().slice(0, 16).replace('T', ' ') : 'Never',
+              authProvider: 'Password Protected (Verified)',
+            }));
+            const extras = prev.filter(
+              (p) => !mapped.some((m) => m.email.toLowerCase() === p.email.toLowerCase())
+            );
+            return [...mapped, ...extras];
+          });
+        }
+      }
+
+      if (aResp.ok) {
+        const aData = (await aResp.json()) as {
+          logs: Array<{
+            _id: string;
+            actor: string;
+            action: AdminActivityLog['action'];
+            after?: { role?: string } | null;
+            ip?: string;
+            at: string;
+          }>;
+        };
+        if (Array.isArray(aData.logs)) {
+          setAdminActivityLogs((prev) => {
+            const mapped: AdminActivityLog[] = aData.logs.map((l) => {
+              const roleVal =
+                l.after?.role === 'admin'
+                  ? 'Administrator'
+                  : l.after?.role === 'teacher'
+                  ? 'Teacher'
+                  : 'Teacher';
+              return {
+                id: l._id,
+                actor: l.actor,
+                role: roleVal,
+                action: l.action,
+                detail:
+                  l.action === 'LOGIN_SUCCESS'
+                    ? 'Signed in cleanly (Database Verified)'
+                    : l.action === 'LOGIN_FAILED_PASSWORD'
+                    ? 'Failed password attempt'
+                    : l.action === 'USER_REGISTERED'
+                    ? 'New Teacher registered'
+                    : l.action.replace(/_/g, ' '),
+                ip: l.ip || 'unknown',
+                at: new Date(l.at).toISOString().slice(0, 16).replace('T', ' '),
+              };
+            });
+            return mapped.length > 0 ? mapped : prev;
+          });
+        }
+      }
+    } catch {
+      // Ignore offline
+    }
+  };
+
+  // Restore session from backend httpOnly refresh cookie (if API is running) or keep stored browser session
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const resp = await fetch(apiUrl(`/api/auth/refresh?portal=${PORTAL_MODE}`), {
+          method: 'POST',
+          credentials: 'include',
+        });
+
+        if (resp.ok && active) {
+          const data = (await resp.json()) as {
+            accessToken: string;
+            user?: {
+              id: string;
+              name: string;
+              email: string;
+              mobile?: string;
+              institution: string;
+              department: string;
+              role: 'admin' | 'teacher';
+              isPrimaryAdmin?: boolean;
+            };
+          };
+          setAccessToken(data.accessToken);
+          if (data.user) {
+            const restored = mapApiUserToProfile(data.user);
+            setTeacher(restored);
+            setIsAuthenticated(true);
+            persistSession({
+              user: restored,
+              rememberUntilLogout: true,
+              signedInAt: new Date().toISOString(),
+            });
+
+            // If Administrator, sync user directory & teacher login activity from MongoDB Atlas
+            if (restored.role === 'Administrator' && active) {
+              await refreshAdminData(data.accessToken);
+            }
+          }
+        } else if (active) {
+          // If API explicitly returned 401/403, respect local stored session only if valid for this portal
+          const stored = loadStoredSession();
+          if (stored && (PORTAL_MODE !== 'admin' || stored.user.role === 'Administrator')) {
+            setTeacher(stored.user);
+            setIsAuthenticated(true);
+          }
+        }
+      } catch {
+        // API server offline: rely on persisted browser session until explicit logout
+        if (active) {
+          const stored = loadStoredSession();
+          if (stored && (PORTAL_MODE !== 'admin' || stored.user.role === 'Administrator')) {
+            setTeacher(stored.user);
+            setIsAuthenticated(true);
+          }
+        }
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    }
+
+    void restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const pushToast = (toast: Omit<ToastMessage, 'id'>) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -166,17 +494,18 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const loginWithPassword = async (
     email: string,
-    password: string
+    password: string,
+    rememberUntilLogout = true
   ): Promise<{ ok: boolean; user?: TeacherProfileState; error?: string }> => {
     const cleanEmail = sanitizeTextInput(email).toLowerCase();
 
     // 1. Try real backend API first
     try {
-      const resp = await fetch('/api/auth/login', {
+      const resp = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ email: cleanEmail, password }),
+        body: JSON.stringify({ email: cleanEmail, password, portal: PORTAL_MODE }),
       });
 
       if (resp.ok) {
@@ -193,21 +522,30 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             isPrimaryAdmin?: boolean;
           };
         };
-        const mappedRole: 'Administrator' | 'Teacher' =
-          data.user.role === 'admin' ? 'Administrator' : 'Teacher';
-        const profile: TeacherProfileState = {
-          id: data.user.id,
-          name: data.user.name,
-          email: data.user.email,
-          mobile: data.user.mobile || '',
-          institution: data.user.institution,
-          department: data.user.department,
-          role: mappedRole,
-          isPrimaryAdmin: data.user.isPrimaryAdmin,
-          authProvider: 'Password Protected (Verified)',
-        };
+        const profile = mapApiUserToProfile(data.user);
+        const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
         setAccessToken(data.accessToken);
         setTeacher(profile);
+        setIsAuthenticated(true);
+        setUsers((prev) =>
+          prev.map((u) => (u.email.toLowerCase() === profile.email.toLowerCase() ? { ...u, lastLogin: nowStamp } : u))
+        );
+        recordAdminActivity({
+          actor: profile.email,
+          actorName: profile.name,
+          role: profile.role,
+          action: 'LOGIN_SUCCESS',
+          detail: 'Signed in cleanly (Database Verified)',
+          ip: 'Browser Session',
+        });
+        if (profile.role === 'Administrator') {
+          void refreshAdminData(data.accessToken);
+        }
+        persistSession({
+          user: profile,
+          rememberUntilLogout,
+          signedInAt: new Date().toISOString(),
+        });
         return { ok: true, user: profile };
       }
 
@@ -216,10 +554,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { ok: false, error: errBody.error || 'Invalid email or password.' };
       }
     } catch {
-      // Backend API not running; fall back to strict password check on local directory
+      // Backend API offline; check persisted local directory
     }
 
-    // 2. Local password-locked fallback when API server is offline
+    // 2. Local password-locked verification (persisted across reloads)
     const matched = users.find((u) => u.email.toLowerCase() === cleanEmail);
     if (!matched) {
       return { ok: false, error: 'Invalid email or password.' };
@@ -240,8 +578,38 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         status: 'Blocked',
         detail: `Incorrect password entered for ${matched.email}`,
       });
+      recordAdminActivity({
+        actor: matched.email,
+        actorName: matched.name,
+        role: matched.role,
+        action: 'LOGIN_FAILED_PASSWORD',
+        detail: 'Incorrect password attempt',
+        ip: 'Browser Session',
+      });
       return { ok: false, error: 'Invalid email or password.' };
     }
+    if (PORTAL_MODE === 'admin' && matched.role !== 'Administrator') {
+      logSecurityEvent({
+        event: 'Blocked Teacher sign-in on Admin Portal',
+        channel: 'Web Firewall',
+        status: 'Blocked',
+        detail: `${matched.email} (Teacher) attempted to enter Admin Portal`,
+      });
+      return { ok: false, error: 'Access Denied: Admin Portal is restricted to Administrators only.' };
+    }
+
+    const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    setUsers((prev) =>
+      prev.map((u) => (u.email.toLowerCase() === matched.email.toLowerCase() ? { ...u, lastLogin: nowStamp } : u))
+    );
+    recordAdminActivity({
+      actor: matched.email,
+      actorName: matched.name,
+      role: matched.role,
+      action: 'LOGIN_SUCCESS',
+      detail: 'Signed in cleanly (Password Verified)',
+      ip: 'Browser Session',
+    });
 
     const profile: TeacherProfileState = {
       id: matched.id,
@@ -255,6 +623,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       authProvider: 'Password Protected',
     };
     setTeacher(profile);
+    setIsAuthenticated(true);
+    persistSession({
+      user: profile,
+      rememberUntilLogout,
+      signedInAt: new Date().toISOString(),
+    });
     return { ok: true, user: profile };
   };
 
@@ -268,11 +642,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }): Promise<{ ok: boolean; user?: PlatformUser; error?: string }> => {
     const cleanEmail = sanitizeTextInput(data.email).toLowerCase();
     const cleanName = sanitizeTextInput(data.name) || 'Faculty Teacher';
-    const cleanInst = sanitizeTextInput(data.institution) || teacher.institution;
+    const cleanInst = sanitizeTextInput(data.institution) || "St. Xavier's Institute of Technology";
     const cleanDept = sanitizeTextInput(data.department || 'Academic Faculty');
 
     try {
-      const resp = await fetch('/api/auth/register', {
+      const resp = await fetch(apiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -302,8 +676,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           createdAt: new Date().toISOString().slice(0, 10),
           authProvider: 'Password Protected (Verified)',
         };
-        setUsers((prev) => [...prev, created]);
-        setTeacher({
+        const profile: TeacherProfileState = {
           id: created.id,
           name: created.name,
           email: created.email,
@@ -312,6 +685,22 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           department: created.department,
           role: 'Teacher',
           authProvider: created.authProvider,
+        };
+        setUsers((prev) => [...prev, { ...created, lastLogin: new Date().toISOString().slice(0, 16).replace('T', ' ') }]);
+        recordAdminActivity({
+          actor: created.email,
+          actorName: created.name,
+          role: 'Teacher',
+          action: 'USER_REGISTERED',
+          detail: `New Teacher registered (${cleanInst})`,
+          ip: 'Browser Session',
+        });
+        setTeacher(profile);
+        setIsAuthenticated(true);
+        persistSession({
+          user: profile,
+          rememberUntilLogout: true,
+          signedInAt: new Date().toISOString(),
         });
         return { ok: true, user: created };
       }
@@ -342,8 +731,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       createdAt: new Date().toISOString().slice(0, 10),
       authProvider: 'Password Protected',
     };
-    setUsers((prev) => [...prev, newUser]);
-    setTeacher({
+    const profile: TeacherProfileState = {
       id: newUser.id,
       name: newUser.name,
       email: newUser.email,
@@ -352,46 +740,112 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       department: newUser.department,
       role: 'Teacher',
       authProvider: newUser.authProvider,
+    };
+    setUsers((prev) => [...prev, { ...newUser, lastLogin: new Date().toISOString().slice(0, 16).replace('T', ' ') }]);
+    recordAdminActivity({
+      actor: newUser.email,
+      actorName: newUser.name,
+      role: 'Teacher',
+      action: 'USER_REGISTERED',
+      detail: `New Teacher registered (${cleanInst})`,
+      ip: 'Browser Session',
+    });
+    setTeacher(profile);
+    setIsAuthenticated(true);
+    persistSession({
+      user: profile,
+      rememberUntilLogout: true,
+      signedInAt: new Date().toISOString(),
     });
     return { ok: true, user: newUser };
   };
 
   const logoutSession = async () => {
+    const emailBeforeLogout = teacher.email;
     setAccessToken(null);
+    setIsAuthenticated(false);
+    setTeacher(GUEST_PROFILE);
+    persistSession(null);
+    if (emailBeforeLogout) {
+      logSecurityEvent({
+        event: 'Signed out cleanly',
+        channel: 'Workspace',
+        status: 'Verified',
+        detail: `Session cleared for ${emailBeforeLogout}`,
+      });
+    }
     try {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+      await fetch(apiUrl(`/api/auth/logout?portal=${PORTAL_MODE}`), { method: 'POST', credentials: 'include' });
     } catch {
       // Ignore offline
     }
+    pushToast({ type: 'info', title: 'Signed out', description: 'Your session has been locked.' });
   };
 
-  const addUserByAdmin = (data: {
+  const addUserByAdmin = async (data: {
     name: string;
     email: string;
     mobile: string;
     department: string;
     role: 'Administrator' | 'Teacher';
-  }): { ok: boolean; error?: string } => {
-    if (teacher.role !== 'Administrator') {
+    temporaryPassword?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!isAuthenticated || teacher.role !== 'Administrator') {
       logSecurityEvent({
         event: 'Unauthorized Admin creation attempt blocked',
         channel: 'Web Firewall',
         status: 'Blocked',
-        detail: `${teacher.email} (Teacher) attempted to add a ${data.role}`,
+        detail: `${teacher.email} attempted to add a ${data.role}`,
       });
       return { ok: false, error: 'Access Denied: Only an existing Administrator can add Admins.' };
     }
+
     const cleanEmail = sanitizeTextInput(data.email).toLowerCase();
     if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
       return { ok: false, error: 'A user with this email address already exists.' };
     }
 
+    const assignedPassword =
+      data.temporaryPassword ||
+      (data.role === 'Administrator' ? 'AdminSecure@2026' : 'Teacher@2026');
+
+    let createdId = `usr-${Date.now()}`;
+
+    if (accessToken) {
+      try {
+        const resp = await fetch(apiUrl('/api/admin/users'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            name: sanitizeTextInput(data.name),
+            email: cleanEmail,
+            mobile: sanitizeTextInput(data.mobile),
+            department: sanitizeTextInput(data.department),
+            role: data.role === 'Administrator' ? 'admin' : 'teacher',
+            temporaryPassword: assignedPassword,
+          }),
+        });
+        if (resp.ok) {
+          const body = (await resp.json()) as { user: { id: string } };
+          createdId = body.user.id;
+        } else {
+          const err = (await resp.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: err.error || 'Failed to add user.' };
+        }
+      } catch {
+        // Offline fallback
+      }
+    }
+
     const created: PlatformUser = {
-      id: `usr-${Date.now()}`,
+      id: createdId,
       name: sanitizeTextInput(data.name),
       email: cleanEmail,
       mobile: sanitizeTextInput(data.mobile),
-      password: data.role === 'Administrator' ? 'AdminSecure@2026' : 'Teacher@2026',
+      password: assignedPassword,
       institution: teacher.institution,
       department: sanitizeTextInput(data.department),
       role: data.role,
@@ -415,10 +869,20 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
-  const promoteTeacherToAdmin = (userId: string) => {
-    if (teacher.role !== 'Administrator') {
+  const promoteTeacherToAdmin = async (userId: string) => {
+    if (!isAuthenticated || teacher.role !== 'Administrator') {
       pushToast({ type: 'error', title: 'Access Denied', description: 'Only Administrators can promote users.' });
       return;
+    }
+    if (accessToken) {
+      await fetch(apiUrl(`/api/admin/users/${userId}/role`), {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ role: 'admin' }),
+      }).catch(() => {});
     }
     setUsers((prev) =>
       prev.map((u) => (u.id === userId ? { ...u, role: 'Administrator', addedBy: `Promoted by ${teacher.name}` } : u))
@@ -433,12 +897,22 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pushToast({ type: 'success', title: 'Role Updated', description: `${target?.name} is now an Administrator.` });
   };
 
-  const revokeAdminRole = (userId: string) => {
-    if (teacher.role !== 'Administrator') return;
+  const revokeAdminRole = async (userId: string) => {
+    if (!isAuthenticated || teacher.role !== 'Administrator') return;
     const target = users.find((u) => u.id === userId);
     if (!target || target.isPrimaryAdmin || target.id === teacher.id) {
       pushToast({ type: 'warning', title: 'Cannot revoke Primary Administrator' });
       return;
+    }
+    if (accessToken) {
+      await fetch(apiUrl(`/api/admin/users/${userId}/role`), {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ role: 'teacher' }),
+      }).catch(() => {});
     }
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: 'Teacher' } : u)));
     logSecurityEvent({
@@ -450,14 +924,24 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pushToast({ type: 'info', title: 'Admin access revoked', description: `${target.name} is now a Teacher.` });
   };
 
-  const toggleUserStatus = (userId: string) => {
-    if (teacher.role !== 'Administrator') return;
+  const toggleUserStatus = async (userId: string) => {
+    if (!isAuthenticated || teacher.role !== 'Administrator') return;
     const target = users.find((u) => u.id === userId);
     if (!target || target.isPrimaryAdmin || target.id === teacher.id) {
       pushToast({ type: 'warning', title: 'Cannot suspend Primary Administrator' });
       return;
     }
     const nextStatus = target.status === 'Active' ? 'Suspended' : 'Active';
+    if (accessToken) {
+      await fetch(apiUrl(`/api/admin/users/${userId}/status`), {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ status: nextStatus === 'Active' ? 'active' : 'suspended' }),
+      }).catch(() => {});
+    }
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u)));
     logSecurityEvent({
       event: `User ${nextStatus.toLowerCase()}`,
@@ -475,7 +959,17 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (cleaned.name !== undefined) cleaned.name = sanitizeTextInput(cleaned.name);
     if (cleaned.institution !== undefined) cleaned.institution = sanitizeTextInput(cleaned.institution);
     if (cleaned.department !== undefined) cleaned.department = sanitizeTextInput(cleaned.department);
-    setTeacher((prev) => ({ ...prev, ...cleaned }));
+    setTeacher((prev) => {
+      const next = { ...prev, ...cleaned };
+      if (isAuthenticated) {
+        persistSession({
+          user: next,
+          rememberUntilLogout: true,
+          signedInAt: new Date().toISOString(),
+        });
+      }
+      return next;
+    });
     setUsers((prev) => prev.map((u) => (u.id === teacher.id ? { ...u, ...cleaned } : u)));
     pushToast({ type: 'success', title: 'Profile settings updated' });
   };
@@ -526,9 +1020,13 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <AppStateContext.Provider
       value={{
+        isAuthenticated,
+        authLoading,
         teacher,
         accessToken,
         users,
+        adminActivityLogs,
+        refreshAdminData,
         loginWithPassword,
         registerTeacherAccount,
         logoutSession,

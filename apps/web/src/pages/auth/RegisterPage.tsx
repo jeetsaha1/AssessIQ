@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BookOpen, ArrowRight, Sun, Moon, CheckCircle2, ShieldCheck, Lock, Loader2 } from 'lucide-react';
 import { useAppState } from '../../context/AppStateContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -7,7 +7,7 @@ import { evaluatePasswordStrength } from '../../utils/security';
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
-  const { registerTeacherAccount, pushToast, logSecurityEvent } = useAppState();
+  const { isAuthenticated, authLoading, teacher, registerTeacherAccount, pushToast, logSecurityEvent } = useAppState();
   const { theme, toggleTheme } = useTheme();
 
   const [fullName, setFullName] = useState('');
@@ -21,6 +21,10 @@ export const RegisterPage: React.FC = () => {
 
   const strength = evaluatePasswordStrength(password);
   const strengthColors = ['bg-red-500', 'bg-orange-500', 'bg-amber-500', 'bg-blue-500', 'bg-emerald-500'];
+
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to={teacher.role === 'Administrator' ? '/admin' : '/dashboard'} replace />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

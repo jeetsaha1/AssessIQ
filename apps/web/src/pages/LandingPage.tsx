@@ -21,6 +21,8 @@ import {
   Moon,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useAppState } from '../context/AppStateContext';
+import { ADMIN_SITE_URL } from '../config/portal';
 
 const KEY_FEATURES = [
   {
@@ -103,6 +105,7 @@ const FAQS = [
 
 export const LandingPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
+  const { isAuthenticated, teacher } = useAppState();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activePreview, setActivePreview] = useState<'error' | 'correct'>('error');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -138,12 +141,40 @@ export const LandingPage: React.FC = () => {
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <Link to="/login" className="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white">
-              Login
-            </Link>
-            <Link to="/register" className="btn-primary">
-              Get Started
-            </Link>
+            {isAuthenticated ? (
+              <div className="flex items-center gap-2">
+                {teacher.role === 'Administrator' && (
+                  <a
+                    href={ADMIN_SITE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    Admin Website ↗
+                  </a>
+                )}
+                <Link to="/dashboard" className="btn-primary">
+                  Open Dashboard
+                </Link>
+              </div>
+            ) : (
+              <>
+                <a
+                  href={ADMIN_SITE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  Admin Portal ↗
+                </a>
+                <Link to="/login" className="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white">
+                  Teacher Login
+                </Link>
+                <Link to="/register" className="btn-primary">
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
 
           <div className="flex md:hidden items-center gap-2">
@@ -506,8 +537,13 @@ export const LandingPage: React.FC = () => {
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-white mb-3">Teacher Access</h4>
               <ul className="space-y-2 text-sm text-slate-400">
-                <li><Link to="/login" className="hover:text-white">Sign In</Link></li>
-                <li><Link to="/register" className="hover:text-white">Create Account</Link></li>
+                <li><Link to="/login" className="hover:text-white">Teacher Sign In</Link></li>
+                <li>
+                  <a href={ADMIN_SITE_URL} target="_blank" rel="noopener noreferrer" className="hover:text-white">
+                    Administrator Portal ↗
+                  </a>
+                </li>
+                <li><Link to="/register" className="hover:text-white">Create Teacher Account</Link></li>
                 <li><Link to="/dashboard" className="hover:text-white">Teacher Dashboard</Link></li>
                 <li><Link to="/security" className="hover:text-white">Security & Firewall Center</Link></li>
               </ul>
