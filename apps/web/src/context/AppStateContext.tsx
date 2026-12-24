@@ -29,6 +29,8 @@ export interface TeacherProfileState {
   mobile: string;
   institution: string;
   department: string;
+  subjectName?: string;
+  subjectCode?: string;
   role: 'Teacher' | 'Administrator';
   isPrimaryAdmin?: boolean;
   authProvider: string;
@@ -41,6 +43,8 @@ const GUEST_PROFILE: TeacherProfileState = {
   mobile: '',
   institution: "St. Xavier's Institute of Technology",
   department: '',
+  subjectName: '',
+  subjectCode: '',
   role: 'Teacher',
   isPrimaryAdmin: false,
   authProvider: 'Not Signed In',
@@ -123,6 +127,8 @@ interface AppStateContextValue {
     email: string;
     institution: string;
     department?: string;
+    subjectName?: string;
+    subjectCode?: string;
     password: string;
   }) => Promise<{ ok: boolean; user?: PlatformUser; error?: string }>;
   logoutSession: () => Promise<void>;
@@ -131,6 +137,8 @@ interface AppStateContextValue {
     email: string;
     mobile: string;
     department: string;
+    subjectName?: string;
+    subjectCode?: string;
     role: 'Administrator' | 'Teacher';
     temporaryPassword?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
@@ -138,6 +146,20 @@ interface AppStateContextValue {
   revokeAdminRole: (userId: string) => Promise<void>;
   toggleUserStatus: (userId: string) => Promise<void>;
   updateTeacherProfile: (updates: Partial<TeacherProfileState>) => void;
+  updateMySubjectCode: (subjectCode: string, subjectName: string) => Promise<{ ok: boolean; error?: string }>;
+  saveScriptsBatchToDb: (
+    items: Array<{
+      examKey: string;
+      examName: string;
+      studentName: string;
+      rollNumber: string;
+      enrollmentNumber: string;
+      subjectCode: string;
+      subjectName?: string;
+      fileName: string;
+    }>
+  ) => Promise<{ ok: boolean; error?: string; assignedByCode?: Record<string, { email: string; name: string }> }>;
+  verifyScriptSubject: (scriptId: string) => Promise<{ ok: boolean; error?: string }>;
   examinations: Examination[];
   addExamination: (exam: Examination) => void;
   scripts: StudentScriptEvaluation[];
@@ -243,6 +265,8 @@ function mapApiUserToProfile(apiUser: {
   mobile?: string;
   institution: string;
   department: string;
+  subjectName?: string;
+  subjectCode?: string;
   role: 'admin' | 'teacher';
   isPrimaryAdmin?: boolean;
 }): TeacherProfileState {
@@ -253,6 +277,8 @@ function mapApiUserToProfile(apiUser: {
     mobile: apiUser.mobile || '',
     institution: apiUser.institution,
     department: apiUser.department,
+    subjectName: apiUser.subjectName || '',
+    subjectCode: apiUser.subjectCode || '',
     role: apiUser.role === 'admin' ? 'Administrator' : 'Teacher',
     isPrimaryAdmin: apiUser.isPrimaryAdmin,
     authProvider: 'Password Protected (Verified)',
@@ -324,6 +350,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             mobile?: string;
             institution: string;
             department: string;
+            subjectName?: string;
+            subjectCode?: string;
             role: 'admin' | 'teacher';
             isPrimaryAdmin?: boolean;
             status: 'active' | 'suspended';
@@ -341,6 +369,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               mobile: u.mobile || '',
               institution: u.institution,
               department: u.department,
+              subjectName: u.subjectName || '',
+              subjectCode: u.subjectCode || '',
               role: u.role === 'admin' ? 'Administrator' : 'Teacher',
               isPrimaryAdmin: u.isPrimaryAdmin,
               status: u.status === 'suspended' ? 'Suspended' : 'Active',
@@ -638,12 +668,16 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     email: string;
     institution: string;
     department?: string;
+    subjectName?: string;
+    subjectCode?: string;
     password: string;
   }): Promise<{ ok: boolean; user?: PlatformUser; error?: string }> => {
     const cleanEmail = sanitizeTextInput(data.email).toLowerCase();
     const cleanName = sanitizeTextInput(data.name) || 'Faculty Teacher';
     const cleanInst = sanitizeTextInput(data.institution) || "St. Xavier's Institute of Technology";
     const cleanDept = sanitizeTextInput(data.department || 'Academic Faculty');
+    const cleanSubjectName = sanitizeTextInput(data.subjectName || '');
+    const cleanSubjectCode = sanitizeTextInput(data.subjectCode || '').toUpperCase();
 
     try {
       const resp = await fetch(apiUrl('/api/auth/register'), {
@@ -655,12 +689,17 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           email: cleanEmail,
           institution: cleanInst,
           department: cleanDept,
+          subjectName: cleanSubjectName,
+          subjectCode: cleanSubjectCode,
           password: data.password,
         }),
       });
 
       if (resp.ok) {
-        const body = (await resp.json()) as { accessToken: string; user: { id: string } };
+        const body = (await resp.json()) as {
+          accessToken: string;
+          user: { id: string; subjectCode?: string; subjectName?: string };
+        };
         setAccessToken(body.accessToken);
         const created: PlatformUser = {
           id: body.user.id,
@@ -670,6 +709,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           password: data.password,
           institution: cleanInst,
           department: cleanDept,
+          subjectName: body.user.subjectName || cleanSubjectName,
+          subjectCode: body.user.subjectCode || cleanSubjectCode,
           role: 'Teacher',
           status: 'Active',
           addedBy: 'Self Registered (Teacher)',
@@ -683,6 +724,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           mobile: '',
           institution: created.institution,
           department: created.department,
+          subjectName: created.subjectName,
+          subjectCode: created.subjectCode,
           role: 'Teacher',
           authProvider: created.authProvider,
         };
@@ -716,6 +759,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
       return { ok: false, error: 'An account with this email already exists.' };
     }
+    if (cleanSubjectCode && users.some((u) => (u.subjectCode || '').toUpperCase() === cleanSubjectCode)) {
+      return { ok: false, error: `Subject code ${cleanSubjectCode} is already assigned to another teacher.` };
+    }
 
     const newUser: PlatformUser = {
       id: `usr-teacher-${Date.now()}`,
@@ -725,6 +771,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       password: data.password,
       institution: cleanInst,
       department: cleanDept,
+      subjectName: cleanSubjectName,
+      subjectCode: cleanSubjectCode,
       role: 'Teacher',
       status: 'Active',
       addedBy: 'Self Registered (Teacher)',
@@ -738,6 +786,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       mobile: '',
       institution: newUser.institution,
       department: newUser.department,
+      subjectName: newUser.subjectName,
+      subjectCode: newUser.subjectCode,
       role: 'Teacher',
       authProvider: newUser.authProvider,
     };
@@ -787,6 +837,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     email: string;
     mobile: string;
     department: string;
+    subjectName?: string;
+    subjectCode?: string;
     role: 'Administrator' | 'Teacher';
     temporaryPassword?: string;
   }): Promise<{ ok: boolean; error?: string }> => {
@@ -801,8 +853,13 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const cleanEmail = sanitizeTextInput(data.email).toLowerCase();
+    const cleanSubjectCode = sanitizeTextInput(data.subjectCode || '').toUpperCase();
+    const cleanSubjectName = sanitizeTextInput(data.subjectName || '');
     if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
       return { ok: false, error: 'A user with this email address already exists.' };
+    }
+    if (cleanSubjectCode && users.some((u) => (u.subjectCode || '').toUpperCase() === cleanSubjectCode)) {
+      return { ok: false, error: `Subject code ${cleanSubjectCode} is already assigned to another teacher.` };
     }
 
     const assignedPassword =
@@ -824,6 +881,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             email: cleanEmail,
             mobile: sanitizeTextInput(data.mobile),
             department: sanitizeTextInput(data.department),
+            subjectName: cleanSubjectName,
+            subjectCode: cleanSubjectCode,
             role: data.role === 'Administrator' ? 'admin' : 'teacher',
             temporaryPassword: assignedPassword,
           }),
@@ -848,6 +907,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       password: assignedPassword,
       institution: teacher.institution,
       department: sanitizeTextInput(data.department),
+      subjectName: cleanSubjectName,
+      subjectCode: cleanSubjectCode,
       role: data.role,
       status: 'Active',
       addedBy: teacher.name,
@@ -994,6 +1055,161 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setScripts((prev) => [...newScripts, ...prev]);
   };
 
+  const updateMySubjectCode = async (
+    rawCode: string,
+    rawName: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const code = sanitizeTextInput(rawCode).toUpperCase();
+    const subjectName = sanitizeTextInput(rawName);
+    if (!/^[A-Z0-9-]{3,20}$/.test(code)) {
+      return { ok: false, error: 'Subject code must be 3–20 alphanumeric/hyphen characters.' };
+    }
+    const conflict = users.find(
+      (u) => (u.subjectCode || '').toUpperCase() === code && u.email.toLowerCase() !== teacher.email.toLowerCase()
+    );
+    if (conflict) {
+      return { ok: false, error: `Subject code ${code} is already assigned to ${conflict.name}.` };
+    }
+
+    if (accessToken) {
+      try {
+        const resp = await fetch(apiUrl('/api/workflow/profile/subject'), {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ subjectCode: code, subjectName }),
+        });
+        if (!resp.ok) {
+          const err = (await resp.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: err.error || 'Could not update subject code.' };
+        }
+      } catch {
+        // Continue with local state update if offline
+      }
+    }
+
+    updateTeacherProfile({ subjectCode: code, subjectName });
+    return { ok: true };
+  };
+
+  const saveScriptsBatchToDb = async (
+    items: Array<{
+      examKey: string;
+      examName: string;
+      studentName: string;
+      rollNumber: string;
+      enrollmentNumber: string;
+      subjectCode: string;
+      subjectName?: string;
+      fileName: string;
+    }>
+  ): Promise<{ ok: boolean; error?: string; assignedByCode?: Record<string, { email: string; name: string }> }> => {
+    for (const item of items) {
+      if (!/^\d{10}$/.test(item.enrollmentNumber.trim())) {
+        return { ok: false, error: `Enrollment number for ${item.studentName} must be exactly 10 digits.` };
+      }
+    }
+
+    const assignedByCode: Record<string, { email: string; name: string }> = {};
+    for (const item of items) {
+      const code = item.subjectCode.trim().toUpperCase();
+      const matched = users.find((u) => (u.subjectCode || '').toUpperCase() === code);
+      if (matched) {
+        assignedByCode[code] = { email: matched.email, name: matched.name };
+      }
+    }
+
+    if (accessToken) {
+      try {
+        const resp = await fetch(apiUrl('/api/workflow/scripts/batch'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ scripts: items }),
+        });
+        if (resp.ok) {
+          const body = (await resp.json()) as {
+            scripts: Array<{
+              _id: string;
+              subjectCode: string;
+              assignedTeacherEmail?: string;
+              assignedTeacherName?: string;
+            }>;
+          };
+          for (const rec of body.scripts || []) {
+            if (rec.assignedTeacherEmail) {
+              assignedByCode[rec.subjectCode] = {
+                email: rec.assignedTeacherEmail,
+                name: rec.assignedTeacherName || rec.assignedTeacherEmail,
+              };
+            }
+          }
+        } else if (resp.status === 400 || resp.status === 403) {
+          const err = (await resp.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: err.error || 'Failed to save student scripts to database.' };
+        }
+      } catch {
+        // Offline fallback keeps UI flowing
+      }
+    }
+
+    return { ok: true, assignedByCode };
+  };
+
+  const verifyScriptSubject = async (scriptId: string): Promise<{ ok: boolean; error?: string }> => {
+    const target = scripts.find((s) => s.id === scriptId);
+    if (!target) return { ok: false, error: 'Script not found.' };
+
+    const teacherCode = (teacher.subjectCode || '').toUpperCase();
+    const targetCode = (target.subjectCode || '').toUpperCase();
+
+    if (teacher.role !== 'Administrator' && teacherCode !== targetCode) {
+      logSecurityEvent({
+        event: 'Subject code mismatch blocked',
+        channel: 'Web Firewall',
+        status: 'Blocked',
+        detail: `${teacher.email} (${teacherCode || 'NO CODE'}) attempted to verify ${targetCode} script`,
+      });
+      pushToast({
+        type: 'error',
+        title: 'Subject Code Verification Failed',
+        description: `This copy belongs to ${targetCode}. Your unique subject code is ${teacherCode || 'Not Assigned'}.`,
+      });
+      return { ok: false, error: `Subject code mismatch (${targetCode} vs ${teacherCode || 'Unassigned'}).` };
+    }
+
+    if (accessToken && target.dbId) {
+      try {
+        const resp = await fetch(apiUrl(`/api/workflow/scripts/${target.dbId}/verify-subject`), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!resp.ok) {
+          const err = (await resp.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: err.error || 'Verification rejected by server.' };
+        }
+      } catch {
+        // Offline fallback
+      }
+    }
+
+    updateScript(scriptId, (s) => ({
+      ...s,
+      subjectVerified: true,
+      verifiedByEmail: teacher.email,
+    }));
+    pushToast({
+      type: 'success',
+      title: 'Subject Code Verified',
+      description: `Verified ${target.studentName} (${target.enrollmentNumber}) for subject ${targetCode}.`,
+    });
+    return { ok: true };
+  };
+
   const markNotificationRead = (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
@@ -1040,6 +1256,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         scripts,
         updateScript,
         addScripts,
+        updateMySubjectCode,
+        saveScriptsBatchToDb,
+        verifyScriptSubject,
         notifications,
         markNotificationRead,
         markAllNotificationsRead,

@@ -33,6 +33,8 @@ export const AdminConsolePage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
   const [department, setDepartment] = useState('Department of Computer Science');
+  const [subjectName, setSubjectName] = useState('');
+  const [subjectCode, setSubjectCode] = useState('');
   const [newRole, setNewRole] = useState<'Administrator' | 'Teacher'>('Administrator');
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [formError, setFormError] = useState('');
@@ -69,6 +71,8 @@ export const AdminConsolePage: React.FC = () => {
       email,
       mobile,
       department,
+      subjectName,
+      subjectCode,
       role: newRole,
       temporaryPassword: temporaryPassword.trim() || undefined,
     });
@@ -79,6 +83,8 @@ export const AdminConsolePage: React.FC = () => {
     setName('');
     setEmail('');
     setMobile('');
+    setSubjectName('');
+    setSubjectCode('');
     setTemporaryPassword('');
   };
 
@@ -204,6 +210,31 @@ export const AdminConsolePage: React.FC = () => {
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Subject Name
+                </label>
+                <input
+                  value={subjectName}
+                  onChange={(e) => setSubjectName(e.target.value)}
+                  placeholder="e.g. Algorithms"
+                  className="input-field text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Unique Subject Code
+                </label>
+                <input
+                  value={subjectCode}
+                  onChange={(e) => setSubjectCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. CS401"
+                  className="input-field text-xs font-mono uppercase"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Password (optional, defaults to role password)
@@ -274,7 +305,14 @@ export const AdminConsolePage: React.FC = () => {
                         )}
                       </div>
                       <div className="text-slate-500 dark:text-slate-400">{u.email}</div>
-                      <div className="text-[11px] text-slate-400">{u.department}</div>
+                      <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>{u.department}</span>
+                        {u.subjectCode && (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 font-mono font-semibold border border-cyan-200 dark:border-cyan-800">
+                            {u.subjectCode}{u.subjectName ? ` • ${u.subjectName}` : ''}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-3.5">
                       <span

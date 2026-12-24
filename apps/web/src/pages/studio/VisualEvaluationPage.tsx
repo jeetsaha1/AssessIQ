@@ -16,6 +16,7 @@ import {
   MessageSquare,
   FileCheck2,
   RotateCcw,
+  ShieldCheck,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
 import { SequencePipeline } from '../../components/SequencePipeline';
@@ -47,7 +48,7 @@ const COLOR_STYLES: Record<HighlightColor, { box: string; pill: string; label: s
 
 export const VisualEvaluationPage: React.FC = () => {
   const { examId, studentId } = useParams();
-  const { examinations, scripts, updateScript, pushToast } = useAppState();
+  const { examinations, scripts, updateScript, verifyScriptSubject, pushToast } = useAppState();
 
   const script = scripts.find((s) => s.id === studentId) || scripts[0];
   const exam = examinations.find((e) => e.id === (examId || script.examId)) || examinations[0];
@@ -224,8 +225,33 @@ export const VisualEvaluationPage: React.FC = () => {
             <strong className="text-slate-900 dark:text-white text-sm">{script.studentName}</strong>
           </div>
           <div>
+            <span className="text-slate-500 dark:text-slate-400">Enrollment No: </span>
+            <strong className="font-mono text-blue-700 dark:text-blue-300">{script.enrollmentNumber}</strong>
+          </div>
+          <div>
             <span className="text-slate-500 dark:text-slate-400">Roll Number: </span>
             <strong className="font-mono text-slate-900 dark:text-white">{script.rollNumber}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500 dark:text-slate-400">Subject Code: </span>
+            <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono font-semibold">
+              {script.subjectCode}
+            </span>
+          </div>
+          <div>
+            {script.subjectVerified ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+                <ShieldCheck className="h-3 w-3" /> Subject Verified
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void verifyScriptSubject(script.id)}
+                className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold hover:bg-amber-100"
+              >
+                Verify Subject ({script.subjectCode})
+              </button>
+            )}
           </div>
           <div>
             <span className="text-slate-500 dark:text-slate-400">Mode: </span>

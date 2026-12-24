@@ -29,6 +29,7 @@ export const ResultsPage: React.FC = () => {
   const { scripts, pushToast, logSecurityEvent } = useAppState();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [subjectFilter, setSubjectFilter] = useState('ALL');
   const [sortAsc, setSortAsc] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 5;
@@ -53,12 +54,20 @@ export const ResultsPage: React.FC = () => {
       .filter((r) => {
         const qMatch =
           r.studentName.toLowerCase().includes(query.toLowerCase()) ||
-          r.rollNumber.includes(query);
+          r.rollNumber.includes(query) ||
+          r.enrollmentNumber.includes(query) ||
+          r.subjectCode.toLowerCase().includes(query.toLowerCase());
         const sMatch = statusFilter === 'ALL' || r.teacherEvaluationStatus === statusFilter;
-        return qMatch && sMatch;
+        const cMatch = subjectFilter === 'ALL' || r.subjectCode === subjectFilter;
+        return qMatch && sMatch && cMatch;
       })
       .sort((a, b) => (sortAsc ? a.finalTotal - b.finalTotal : b.finalTotal - a.finalTotal));
-  }, [scripts, query, statusFilter, sortAsc]);
+  }, [scripts, query, statusFilter, subjectFilter, sortAsc]);
+
+  const subjectCodes = useMemo(
+    () => ['ALL', ...Array.from(new Set(scripts.map((s) => s.subjectCode).filter(Boolean)))],
+    [scripts]
+  );
 
   const totalPages = Math.max(1, Math.ceil(computedRows.length / pageSize));
   const pagedRows = computedRows.slice((page - 1) * pageSize, page * pageSize);
@@ -75,13 +84,16 @@ export const ResultsPage: React.FC = () => {
   };
 
   const handleExportCsv = () => {
-    const header = 'Serial,Student Name,Roll Number,Q1,Q2,Q3,Total Marks,Max Marks,Percentage,Grade,Status\n';
+    const header =
+      'Serial,Student Name,Enrollment Number,Roll Number,Subject Code,Q1,Q2,Q3,Total Marks,Max Marks,Percentage,Grade,Status\n';
     const body = computedRows
       .map((r, i) =>
         [
           i + 1,
           escapeCsvCell(r.studentName),
+          escapeCsvCell(r.enrollmentNumber),
           escapeCsvCell(r.rollNumber),
+          escapeCsvCell(r.subjectCode),
           r.questionMarks.Q1?.final ?? 0,
           r.questionMarks.Q2?.final ?? 0,
           r.questionMarks.Q3?.final ?? 0,
@@ -139,8 +151,13 @@ export const ResultsPage: React.FC = () => {
             onClick={() =>
               triggerDownload(
                 'CS401_Results_Workbook.csv',
-                'Student,Roll,FinalTotal,Percentage,Grade\n' +
-                  computedRows.map((r) => `"${r.studentName}",${r.rollNumber},${r.finalTotal},${r.pct}%,${r.grade}`).join('\n'),
+                'Student,EnrollmentNumber,Roll,SubjectCode,FinalTotal,Percentage,Grade\n' +
+                  computedRows
+                    .map(
+                      (r) =>
+                        `"${r.studentName}",${r.enrollmentNumber},${r.rollNumber},${r.subjectCode},${r.finalTotal},${r.pct}%,${r.grade}`
+                    )
+                    .join('\n'),
                 'Excel Workbook Ready'
               )
             }
@@ -175,11 +192,25 @@ export const ResultsPage: React.FC = () => {
               setQuery(e.target.value);
               setPage(1);
             }}
-            placeholder="Search by student name or roll number..."
+            placeholder="Search by name, 10-digit enrollment no, roll no, or subject code..."
             className="input-field pl-9"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={subjectFilter}
+            onChange={(e) => {
+              setSubjectFilter(e.target.value);
+              setPage(1);
+            }}
+            className="input-field w-auto py-1.5 text-xs font-mono"
+          >
+            {subjectCodes.map((code) => (
+              <option key={code} value={code}>
+                {code === 'ALL' ? 'All Subject Codes' : `Subject: ${code}`}
+              </option>
+            ))}
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -207,7 +238,9 @@ export const ResultsPage: React.FC = () => {
               <tr>
                 <th className="p-3.5 font-semibold">S.No</th>
                 <th className="p-3.5 font-semibold">Student Name</th>
+                <th className="p-3.5 font-semibold">Enrollment No (10-Digit)</th>
                 <th className="p-3.5 font-semibold">Roll No</th>
+                <th className="p-3.5 font-semibold">Subject Code</th>
                 <th className="p-3.5 font-semibold">Q1</th>
                 <th className="p-3.5 font-semibold">Q2</th>
                 <th className="p-3.5 font-semibold">Q3</th>
@@ -231,7 +264,15 @@ export const ResultsPage: React.FC = () => {
                 <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-[#162040]/50">
                   <td className="p-3.5 text-slate-500 dark:text-slate-400">{(page - 1) * pageSize + idx + 1}</td>
                   <td className="p-3.5 font-bold text-slate-900 dark:text-white">{row.studentName}</td>
+                  <td className="p-3.5 font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">
+                    {row.enrollmentNumber}
+                  </td>
                   <td className="p-3.5 font-mono text-xs text-slate-600 dark:text-slate-300">{row.rollNumber}</td>
+                  <td className="p-3.5">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#162040] font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {row.subjectCode}
+                    </span>
+                  </td>
                   <td className="p-3.5">{row.questionMarks.Q1?.final ?? 0}</td>
                   <td className="p-3.5">{row.questionMarks.Q2?.final ?? 0}</td>
                   <td className="p-3.5">{row.questionMarks.Q3?.final ?? 0}</td>

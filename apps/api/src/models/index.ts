@@ -8,6 +8,8 @@ const userSchema = new Schema(
     mobile: { type: String, default: '', trim: true },
     institution: { type: String, required: true, trim: true },
     department: { type: String, default: 'General Faculty', trim: true },
+    subjectName: { type: String, default: '', trim: true },
+    subjectCode: { type: String, trim: true, uppercase: true, sparse: true, unique: true },
     passwordHash: { type: String, required: true },
     role: { type: String, enum: USER_ROLES, default: 'teacher', required: true },
     isPrimaryAdmin: { type: Boolean, default: false },
@@ -40,6 +42,9 @@ const examSchema = new Schema(
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     name: { type: String, required: true },
     subject: { type: String, required: true },
+    subjectCode: { type: String, default: '', trim: true, uppercase: true },
+    isMultiSubject: { type: Boolean, default: false },
+    subjectCodes: { type: [String], default: [] },
     className: { type: String, required: true },
     date: { type: String, required: true },
     totalMarks: { type: Number, required: true },
@@ -82,6 +87,8 @@ const scriptSchema = new Schema(
   {
     examId: { type: Schema.Types.ObjectId, ref: 'Exam', required: true },
     rollNo: { type: String, required: true },
+    enrollmentNumber: { type: String, trim: true, match: /^\d{10}$/, index: true },
+    subjectCode: { type: String, default: 'GENERAL', trim: true, uppercase: true, index: true },
     studentName: { type: String },
     fileKeys: { type: [String], default: [] },
     pages: { type: [Schema.Types.Mixed], default: [] },
@@ -92,7 +99,33 @@ const scriptSchema = new Schema(
   { timestamps: true }
 );
 scriptSchema.index({ examId: 1, status: 1 });
-scriptSchema.index({ examId: 1, rollNo: 1 }, { unique: true });
+scriptSchema.index({ examId: 1, rollNo: 1, subjectCode: 1 }, { unique: true });
+
+const studentScriptRecordSchema = new Schema(
+  {
+    examKey: { type: String, required: true, trim: true, index: true },
+    examName: { type: String, required: true, trim: true },
+    studentName: { type: String, required: true, trim: true },
+    rollNumber: { type: String, required: true, trim: true },
+    enrollmentNumber: { type: String, required: true, trim: true, match: /^\d{10}$/, index: true },
+    subjectCode: { type: String, required: true, trim: true, uppercase: true, index: true },
+    subjectName: { type: String, default: '', trim: true },
+    fileName: { type: String, required: true, trim: true },
+    uploadedByEmail: { type: String, default: '', lowercase: true, trim: true },
+    assignedTeacherEmail: { type: String, default: '', lowercase: true, trim: true, index: true },
+    assignedTeacherName: { type: String, default: '', trim: true },
+    subjectVerified: { type: Boolean, default: false },
+    verifiedByEmail: { type: String, default: '', lowercase: true, trim: true },
+    verifiedAt: { type: Date },
+    processingStatus: { type: String, default: 'Uploaded' },
+    progress: { type: Number, default: 25 },
+  },
+  { timestamps: true }
+);
+studentScriptRecordSchema.index(
+  { examKey: 1, enrollmentNumber: 1, subjectCode: 1 },
+  { unique: true }
+);
 
 const transcriptionSchema = new Schema({
   scriptId: { type: Schema.Types.ObjectId, ref: 'Script', required: true, unique: true },
@@ -167,6 +200,9 @@ export const QuestionPaperModel = mongoose.models.QuestionPaper || mongoose.mode
 export const QuestionModel = mongoose.models.Question || mongoose.model('Question', questionSchema);
 export const RubricVersionModel = mongoose.models.RubricVersion || mongoose.model('RubricVersion', rubricVersionSchema);
 export const ScriptModel = mongoose.models.Script || mongoose.model('Script', scriptSchema);
+export const StudentScriptRecordModel =
+  mongoose.models.StudentScriptRecord ||
+  mongoose.model('StudentScriptRecord', studentScriptRecordSchema);
 export const TranscriptionModel = mongoose.models.Transcription || mongoose.model('Transcription', transcriptionSchema);
 export const EvaluationModel = mongoose.models.Evaluation || mongoose.model('Evaluation', evaluationSchema);
 export const ReviewActionModel = mongoose.models.ReviewAction || mongoose.model('ReviewAction', reviewActionSchema);

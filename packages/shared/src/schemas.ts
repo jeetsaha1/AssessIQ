@@ -1,12 +1,25 @@
 import { z } from 'zod';
 import { CHECKING_MODES, USER_ROLES } from './constants.js';
 
+export const SubjectCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9-]{3,20}$/, 'Subject code must be 3–20 alphanumeric or hyphen characters');
+
+export const EnrollmentNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{10}$/, 'Student enrollment number must be exactly 10 digits');
+
 export const RegisterSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().toLowerCase(),
   mobile: z.string().trim().max(20).optional().default(''),
   institution: z.string().trim().min(2).max(150),
   department: z.string().trim().max(150).optional().default('General Faculty'),
+  subjectName: z.string().trim().max(120).optional().default(''),
+  subjectCode: z.union([SubjectCodeSchema, z.literal('')]).optional().default(''),
   password: z
     .string()
     .min(8)
@@ -26,8 +39,25 @@ export const AdminCreateUserSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
   mobile: z.string().trim().max(20).optional().default(''),
   department: z.string().trim().min(2).max(150),
+  subjectName: z.string().trim().max(120).optional().default(''),
+  subjectCode: z.union([SubjectCodeSchema, z.literal('')]).optional().default(''),
   role: z.enum(USER_ROLES),
   temporaryPassword: z.string().min(8).max(128).optional(),
+});
+
+export const ScriptBatchUploadItemSchema = z.object({
+  examKey: z.string().trim().min(1).max(120),
+  examName: z.string().trim().min(1).max(200),
+  studentName: z.string().trim().min(1).max(120),
+  rollNumber: z.string().trim().min(1).max(40),
+  enrollmentNumber: EnrollmentNumberSchema,
+  subjectCode: SubjectCodeSchema,
+  subjectName: z.string().trim().max(120).optional().default(''),
+  fileName: z.string().trim().min(1).max(240),
+});
+
+export const ScriptBatchUploadSchema = z.object({
+  scripts: z.array(ScriptBatchUploadItemSchema).min(1).max(200),
 });
 
 export const CreateExamSchema = z.object({

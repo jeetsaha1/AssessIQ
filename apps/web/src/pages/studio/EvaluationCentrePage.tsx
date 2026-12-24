@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Eye,
   X,
+  ShieldCheck,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
 import { SequencePipeline } from '../../components/SequencePipeline';
@@ -40,12 +41,16 @@ const STATUS_STYLE: Record<ScriptProcessingStatus, string> = {
 };
 
 export const EvaluationCentrePage: React.FC = () => {
-  const { scripts, updateScript, isBatchPaused, setIsBatchPaused, pushToast } = useAppState();
+  const { teacher, scripts, updateScript, verifyScriptSubject, isBatchPaused, setIsBatchPaused, pushToast } =
+    useAppState();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ScriptProcessingStatus>('ALL');
+  const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [sortDesc, setSortDesc] = useState(true);
   const [detailScript, setDetailScript] = useState<StudentScriptEvaluation | null>(null);
   const [simulating, setSimulating] = useState(false);
+
+  const uniqueSubjectCodes = Array.from(new Set(scripts.map((s) => s.subjectCode).filter(Boolean)));
 
   // Simulated batch progression when active & not paused
   useEffect(() => {
@@ -70,9 +75,17 @@ export const EvaluationCentrePage: React.FC = () => {
     .filter((s) => {
       const qMatch =
         s.studentName.toLowerCase().includes(query.toLowerCase()) ||
-        s.rollNumber.includes(query);
+        s.rollNumber.includes(query) ||
+        s.enrollmentNumber.includes(query) ||
+        s.subjectCode.toLowerCase().includes(query.toLowerCase());
       const sMatch = statusFilter === 'ALL' || s.processingStatus === statusFilter;
-      return qMatch && sMatch;
+      const subjMatch =
+        subjectFilter === 'ALL'
+          ? true
+          : subjectFilter === 'MINE'
+          ? s.subjectCode.toUpperCase() === (teacher.subjectCode || '').toUpperCase()
+          : s.subjectCode === subjectFilter;
+      return qMatch && sMatch && subjMatch;
     })
     .sort((a, b) => (sortDesc ? b.progress - a.progress : a.progress - b.progress));
 
@@ -159,6 +172,53 @@ export const EvaluationCentrePage: React.FC = () => {
         ))}
       </div>
 
+      {/* Subject-Code Separation Filter Strip */}
+      <div className="saas-card p-3.5 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
+            Separate by Subject Code:
+          </span>
+          <button
+            type="button"
+            onClick={() => setSubjectFilter('ALL')}
+            className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+              subjectFilter === 'ALL'
+                ? 'bg-blue-600 text-white'
+                : 'bg-slate-100 dark:bg-[#162040] text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            All Subjects ({scripts.length})
+          </button>
+          {teacher.subjectCode && (
+            <button
+              type="button"
+              onClick={() => setSubjectFilter('MINE')}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold font-mono ${
+                subjectFilter === 'MINE'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+              }`}
+            >
+              My Subject ({teacher.subjectCode})
+            </button>
+          )}
+          {uniqueSubjectCodes.map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setSubjectFilter(code)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold font-mono ${
+                subjectFilter === code
+                  ? 'bg-slate-900 dark:bg-blue-600 text-white'
+                  : 'bg-slate-100 dark:bg-[#162040] text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {code} ({scripts.filter((s) => s.subjectCode === code).length})
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Filters */}
       <div className="saas-card p-4 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-sm">
@@ -166,7 +226,7 @@ export const EvaluationCentrePage: React.FC = () => {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by student name or roll number..."
+            placeholder="Search by 10-digit enrollment no, name, roll no, or subject code..."
             className="input-field pl-9"
           />
         </div>
@@ -196,15 +256,37 @@ export const EvaluationCentrePage: React.FC = () => {
       <div className="saas-card divide-y divide-slate-200">
         {filtered.map((s) => (
           <div key={s.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70">
-            <div className="space-y-1.5 min-w-[260px]">
-              <div className="flex items-center gap-2.5">
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+            <div className="space-y-1.5 min-w-[290px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                  {s.subjectCode}
+                </span>
+                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                  ID: {s.enrollmentNumber}
+                </span>
+                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-[#162040] text-slate-700 dark:text-slate-300">
                   Roll {s.rollNumber}
                 </span>
-                <span className="text-sm font-bold text-slate-900">{s.studentName}</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white">{s.studentName}</span>
                 <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${STATUS_STYLE[s.processingStatus]}`}>
                   {s.processingStatus}
                 </span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                {s.assignedTeacherName && <span>Owner: {s.assignedTeacherName}</span>}
+                {s.subjectVerified ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <ShieldCheck className="h-3 w-3" /> Subject Verified
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void verifyScriptSubject(s.id)}
+                    className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
+                  >
+                    Verify Subject Match ({s.subjectCode})
+                  </button>
+                )}
               </div>
               {s.failureReason && (
                 <div className="flex items-center gap-1.5 text-xs text-red-600">
@@ -270,8 +352,11 @@ export const EvaluationCentrePage: React.FC = () => {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-2 text-xs text-slate-600">
+            <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+              <div><strong>Enrollment Number (10-digit):</strong> {detailScript.enrollmentNumber}</div>
               <div><strong>Roll Number:</strong> {detailScript.rollNumber}</div>
+              <div><strong>Subject Code:</strong> {detailScript.subjectCode} ({detailScript.assignedTeacherName || 'Assigned Faculty'})</div>
+              <div><strong>Subject Verification:</strong> {detailScript.subjectVerified ? `Verified by ${detailScript.verifiedByEmail}` : 'Pending Teacher Verification'}</div>
               <div><strong>Uploaded Document:</strong> {detailScript.uploadedFile}</div>
               <div><strong>Current Status:</strong> {detailScript.processingStatus}</div>
               <div><strong>Confidence Score:</strong> {detailScript.confidenceScore}%</div>

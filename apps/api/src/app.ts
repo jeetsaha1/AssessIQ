@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { adminRouter } from './routes/adminRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
+import { workflowRouter } from './routes/workflowRoutes.js';
 
 export function isOriginAllowed(origin: string, allowedList: string[]): boolean {
   if (allowedList.includes('*')) return true;
@@ -76,6 +77,7 @@ export function createApp() {
 
   app.use('/api/auth', authLimiter, authRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/workflow', workflowRouter);
 
   return app;
 }

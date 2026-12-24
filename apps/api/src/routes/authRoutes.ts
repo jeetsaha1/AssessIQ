@@ -44,11 +44,22 @@ function setRefreshCookie(res: import('express').Response, portal: PortalKind, r
 
 // Public registration ALWAYS creates a Teacher account (never an Admin)
 authRouter.post('/register', validateBody(RegisterSchema), async (req, res) => {
-  const { name, email, mobile, institution, department, password } = req.body;
+  const { name, email, mobile, institution, department, subjectName, subjectCode, password } = req.body;
   const existing = await UserModel.findOne({ email });
   if (existing) {
     res.status(409).json({ error: 'An account with this email already exists' });
     return;
+  }
+
+  const normalizedSubjectCode = subjectCode ? subjectCode.trim().toUpperCase() : undefined;
+  if (normalizedSubjectCode) {
+    const codeOwner = await UserModel.findOne({ subjectCode: normalizedSubjectCode });
+    if (codeOwner) {
+      res.status(409).json({
+        error: `Subject code ${normalizedSubjectCode} is already assigned to ${codeOwner.name}. Each teacher must have a unique subject code.`,
+      });
+      return;
+    }
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
@@ -58,6 +69,8 @@ authRouter.post('/register', validateBody(RegisterSchema), async (req, res) => {
     mobile: mobile || '',
     institution,
     department,
+    subjectName: subjectName || '',
+    ...(normalizedSubjectCode ? { subjectCode: normalizedSubjectCode } : {}),
     passwordHash,
     role: 'teacher',
     status: 'active',
@@ -68,7 +81,7 @@ authRouter.post('/register', validateBody(RegisterSchema), async (req, res) => {
     actor: email,
     action: 'USER_REGISTERED',
     entity: `user:${user._id}`,
-    after: { role: 'teacher', institution },
+    after: { role: 'teacher', institution, subjectCode: normalizedSubjectCode || '' },
     ip: req.ip,
   });
 
@@ -95,6 +108,8 @@ authRouter.post('/register', validateBody(RegisterSchema), async (req, res) => {
       email: user.email,
       institution: user.institution,
       department: user.department,
+      subjectName: user.subjectName || '',
+      subjectCode: user.subjectCode || '',
       role: user.role,
       isPrimaryAdmin: user.isPrimaryAdmin,
     },
@@ -179,6 +194,8 @@ authRouter.post('/login', validateBody(LoginSchema), async (req, res) => {
       mobile: user.mobile,
       institution: user.institution,
       department: user.department,
+      subjectName: user.subjectName || '',
+      subjectCode: user.subjectCode || '',
       role: user.role,
       isPrimaryAdmin: user.isPrimaryAdmin,
     },
@@ -239,6 +256,8 @@ authRouter.post('/refresh', async (req, res) => {
       mobile: user.mobile,
       institution: user.institution,
       department: user.department,
+      subjectName: user.subjectName || '',
+      subjectCode: user.subjectCode || '',
       role: user.role,
       isPrimaryAdmin: user.isPrimaryAdmin,
     },

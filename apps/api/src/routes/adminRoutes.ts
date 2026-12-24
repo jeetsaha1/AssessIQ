@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
-import { AdminCreateUserSchema, USER_ROLES } from '@aims/shared';
+import { AdminCreateUserSchema, SubjectCodeSchema, USER_ROLES } from '@aims/shared';
 import { requireAuth, requireRole, validateBody } from '../middleware/auth.js';
 import { AuditLogModel, UserModel } from '../models/index.js';
 import { recordAuditLog } from '../services/auditService.js';
@@ -36,12 +36,23 @@ adminRouter.get('/activity', async (_req, res) => {
 
 // Only an existing Admin can create another Admin (or Teacher)
 adminRouter.post('/users', validateBody(AdminCreateUserSchema), async (req, res) => {
-  const { name, email, mobile, department, role, temporaryPassword } = req.body;
+  const { name, email, mobile, department, subjectName, subjectCode, role, temporaryPassword } = req.body;
 
   const existing = await UserModel.findOne({ email });
   if (existing) {
     res.status(409).json({ error: 'A user with this email already exists' });
     return;
+  }
+
+  const normalizedSubjectCode = subjectCode ? subjectCode.trim().toUpperCase() : undefined;
+  if (normalizedSubjectCode) {
+    const codeOwner = await UserModel.findOne({ subjectCode: normalizedSubjectCode });
+    if (codeOwner) {
+      res.status(409).json({
+        error: `Subject code ${normalizedSubjectCode} is already assigned to ${codeOwner.name}.`,
+      });
+      return;
+    }
   }
 
   const creator = await UserModel.findById(req.user!.sub);
@@ -54,6 +65,8 @@ adminRouter.post('/users', validateBody(AdminCreateUserSchema), async (req, res)
     mobile,
     institution: creator?.institution || 'AssessIQ Institution',
     department,
+    subjectName: subjectName || '',
+    ...(normalizedSubjectCode ? { subjectCode: normalizedSubjectCode } : {}),
     passwordHash,
     role,
     status: 'active',
@@ -64,7 +77,7 @@ adminRouter.post('/users', validateBody(AdminCreateUserSchema), async (req, res)
     actor: req.user!.email,
     action: 'ADMIN_CREATED_USER',
     entity: `user:${created._id}`,
-    after: { email, role, department },
+    after: { email, role, department, subjectCode: normalizedSubjectCode || '' },
     ip: req.ip,
   });
 
@@ -75,12 +88,51 @@ adminRouter.post('/users', validateBody(AdminCreateUserSchema), async (req, res)
       email: created.email,
       mobile: created.mobile,
       department: created.department,
+      subjectName: created.subjectName || '',
+      subjectCode: created.subjectCode || '',
       role: created.role,
       status: created.status,
       addedBy: created.addedBy,
     },
   });
 });
+
+adminRouter.patch(
+  '/users/:id/subject',
+  validateBody(
+    z.object({
+      subjectCode: z.union([SubjectCodeSchema, z.literal('')]),
+      subjectName: z.string().trim().max(120).optional().default(''),
+    })
+  ),
+  async (req, res) => {
+    const target = await UserModel.findById(req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const code = req.body.subjectCode ? req.body.subjectCode.trim().toUpperCase() : '';
+    if (code) {
+      const conflict = await UserModel.findOne({ subjectCode: code, _id: { $ne: target._id } });
+      if (conflict) {
+        res.status(409).json({ error: `Subject code ${code} is already owned by ${conflict.name}.` });
+        return;
+      }
+      target.subjectCode = code;
+    } else {
+      target.subjectCode = undefined;
+    }
+    target.subjectName = req.body.subjectName || '';
+    await target.save();
+
+    res.json({
+      id: target._id,
+      subjectCode: target.subjectCode || '',
+      subjectName: target.subjectName || '',
+    });
+  }
+);
 
 adminRouter.patch(
   '/users/:id/role',

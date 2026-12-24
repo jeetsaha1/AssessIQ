@@ -27,7 +27,7 @@ export const StudentResultPage: React.FC = () => {
   const grade = computeGrade(pct);
 
   const handleDownloadPdf = () => {
-    const content = `ASSESSIQ — INDIVIDUAL STUDENT REPORT\nStudent: ${script.studentName} (Roll ${script.rollNumber})\nExamination: ${exam.name} (${exam.subject})\nTotal: ${totalObtained} / ${totalMax} (${pct}%) | Grade: ${grade}\nStatus: ${script.teacherEvaluationStatus}\n`;
+    const content = `ASSESSIQ — INDIVIDUAL STUDENT REPORT\nStudent: ${script.studentName} | Enrollment No: ${script.enrollmentNumber} | Roll: ${script.rollNumber}\nSubject Code: ${script.subjectCode} • Examination: ${exam.name} (${exam.subject})\nTotal: ${totalObtained} / ${totalMax} (${pct}%) | Grade: ${grade}\nStatus: ${script.teacherEvaluationStatus}\n`;
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -41,7 +41,7 @@ export const StudentResultPage: React.FC = () => {
   return (
     <WorkspaceLayout
       title={`Student Report — ${script.studentName}`}
-      subtitle={`Roll Number: ${script.rollNumber} • ${exam.name} (${exam.subject})`}
+      subtitle={`Enrollment No: ${script.enrollmentNumber} • Roll: ${script.rollNumber} • Subject Code: ${script.subjectCode} • ${exam.name}`}
       actions={
         <>
           <Link to="/results" className="btn-secondary text-xs">

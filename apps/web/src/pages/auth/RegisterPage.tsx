@@ -14,6 +14,8 @@ export const RegisterPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [institution, setInstitution] = useState('');
   const [department, setDepartment] = useState('');
+  const [subjectName, setSubjectName] = useState('');
+  const [subjectCode, setSubjectCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -44,6 +46,8 @@ export const RegisterPage: React.FC = () => {
       email,
       institution,
       department,
+      subjectName,
+      subjectCode,
       password,
     });
 
@@ -149,6 +153,33 @@ export const RegisterPage: React.FC = () => {
                 onChange={(e) => setDepartment(e.target.value)}
                 placeholder="Computer Science"
                 className="input-field"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Subject Name
+              </label>
+              <input
+                required
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
+                placeholder="Data Structures"
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Unique Subject Code
+              </label>
+              <input
+                required
+                value={subjectCode}
+                onChange={(e) => setSubjectCode(e.target.value.toUpperCase())}
+                placeholder="CS401"
+                className="input-field font-mono uppercase"
               />
             </div>
           </div>

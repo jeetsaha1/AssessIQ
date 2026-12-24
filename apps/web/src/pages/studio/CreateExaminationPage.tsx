@@ -51,7 +51,7 @@ const INITIAL_EXTRACTED: QuestionSchemeItem[] = [
 export const CreateExaminationPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { addExamination, pushToast } = useAppState();
+  const { teacher, users, addExamination, pushToast } = useAppState();
 
   const rawStep = Number(searchParams.get('step') || '1');
   const activeSetupStep = Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 4 ? rawStep : 1;
@@ -70,6 +70,9 @@ export const CreateExaminationPage: React.FC = () => {
   const [date, setDate] = useState('2026-12-20');
   const [maxMarks, setMaxMarks] = useState(10);
   const [totalQuestions, setTotalQuestions] = useState(2);
+  const [subjectCode, setSubjectCode] = useState(teacher.subjectCode || 'CS401');
+  const [isMultiSubject, setIsMultiSubject] = useState(false);
+  const [multiSubjectCodesInput, setMultiSubjectCodesInput] = useState('CS401, MA302, PH201');
   const [rosterFile, setRosterFile] = useState<string>('CS_Sem3_Roster.csv (Optional)');
   const [mode, setMode] = useState<CheckingMode>('Moderate Check');
 
@@ -112,10 +115,23 @@ export const CreateExaminationPage: React.FC = () => {
   };
 
   const handleProceedToScripts = () => {
+    const parsedCodes = isMultiSubject
+      ? Array.from(
+          new Set(
+            multiSubjectCodesInput
+              .split(',')
+              .map((c) => c.trim().toUpperCase())
+              .filter(Boolean)
+          )
+        )
+      : [subjectCode.trim().toUpperCase() || 'CS401'];
     const newExam: Examination = {
       id: `exam-${Date.now()}`,
       name,
       subject,
+      subjectCode: subjectCode.trim().toUpperCase() || 'CS401',
+      isMultiSubject,
+      subjectCodes: parsedCodes,
       classSemester,
       academicYear,
       date,
@@ -175,6 +191,17 @@ export const CreateExaminationPage: React.FC = () => {
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} className="input-field" />
               </div>
               <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Primary Subject Code
+                </label>
+                <input
+                  value={subjectCode}
+                  onChange={(e) => setSubjectCode(e.target.value.toUpperCase())}
+                  placeholder="CS401"
+                  className="input-field font-mono uppercase"
+                />
+              </div>
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Class / Semester</label>
                 <input value={classSemester} onChange={(e) => setClassSemester(e.target.value)} className="input-field" />
               </div>
@@ -196,6 +223,46 @@ export const CreateExaminationPage: React.FC = () => {
                   <input type="number" value={totalQuestions} onChange={(e) => setTotalQuestions(Number(e.target.value))} className="input-field" />
                 </div>
               </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0D142B] p-4 space-y-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isMultiSubject}
+                  onChange={(e) => setIsMultiSubject(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600"
+                />
+                Multi-Subject Combined Exam (auto-separate answer copies by each teacher&apos;s unique Subject Code)
+              </label>
+              {isMultiSubject && (
+                <div className="space-y-2">
+                  <input
+                    value={multiSubjectCodesInput}
+                    onChange={(e) => setMultiSubjectCodesInput(e.target.value.toUpperCase())}
+                    placeholder="CS401, MA302, PH201"
+                    className="input-field font-mono text-xs uppercase"
+                  />
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    {multiSubjectCodesInput
+                      .split(',')
+                      .map((c) => c.trim().toUpperCase())
+                      .filter(Boolean)
+                      .map((code) => {
+                        const owner = users.find((u) => (u.subjectCode || '').toUpperCase() === code);
+                        return (
+                          <span
+                            key={code}
+                            className="px-2 py-1 rounded-md bg-white dark:bg-[#111933] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                          >
+                            <strong className="font-mono text-blue-600 dark:text-blue-400">{code}</strong> →{' '}
+                            {owner ? owner.name : 'Unassigned'}
+                          </span>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>

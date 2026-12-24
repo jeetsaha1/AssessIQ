@@ -4,18 +4,26 @@ import { WorkspaceLayout } from '../../components/WorkspaceLayout';
 import { useAppState } from '../../context/AppStateContext';
 
 export const SettingsPage: React.FC = () => {
-  const { teacher, updateTeacherProfile, pushToast } = useAppState();
+  const { teacher, updateTeacherProfile, updateMySubjectCode, pushToast } = useAppState();
   const [name, setName] = useState(teacher.name);
   const [email, setEmail] = useState(teacher.email);
   const [institution, setInstitution] = useState(teacher.institution);
   const [department, setDepartment] = useState(teacher.department);
+  const [subjectName, setSubjectName] = useState(teacher.subjectName || '');
+  const [subjectCode, setSubjectCode] = useState(teacher.subjectCode || '');
   const [retentionDays, setRetentionDays] = useState('180');
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [reviewAlerts, setReviewAlerts] = useState(true);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     updateTeacherProfile({ name, email, institution, department });
+    if (subjectCode.trim()) {
+      const res = await updateMySubjectCode(subjectCode, subjectName || department);
+      if (!res.ok) {
+        pushToast({ type: 'error', title: 'Subject Code Conflict', description: res.error });
+      }
+    }
   };
 
   return (
@@ -42,6 +50,24 @@ export const SettingsPage: React.FC = () => {
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Department</label>
               <input value={department} onChange={(e) => setDepartment(e.target.value)} className="input-field" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Assigned Subject Name</label>
+              <input
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
+                placeholder="Data Structures & Algorithms"
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Unique Subject Code</label>
+              <input
+                value={subjectCode}
+                onChange={(e) => setSubjectCode(e.target.value.toUpperCase())}
+                placeholder="CS401"
+                className="input-field font-mono uppercase"
+              />
             </div>
           </div>
 

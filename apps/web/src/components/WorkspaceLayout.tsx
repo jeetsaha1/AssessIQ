@@ -117,11 +117,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             .filter(
               (s) =>
                 s.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                s.rollNumber.includes(searchQuery)
+                s.rollNumber.includes(searchQuery) ||
+                s.enrollmentNumber.includes(searchQuery) ||
+                s.subjectCode.toLowerCase().includes(searchQuery.toLowerCase())
             )
             .map((s) => ({
-              label: `${s.studentName} (Roll ${s.rollNumber})`,
-              sub: `Answer Sheet • ${s.processingStatus}`,
+              label: `${s.studentName} (${s.enrollmentNumber})`,
+              sub: `${s.subjectCode} • Roll ${s.rollNumber} • ${s.processingStatus}`,
               to: `/evaluation/${s.examId}/${s.id}`,
             })),
         ].slice(0, 6)

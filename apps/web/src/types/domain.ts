@@ -39,6 +39,9 @@ export interface Examination {
   id: string;
   name: string;
   subject: string;
+  subjectCode: string;
+  isMultiSubject?: boolean;
+  subjectCodes?: string[];
   classSemester: string;
   academicYear: string;
   date: string;
@@ -105,9 +108,17 @@ export interface AnswerSheetPage {
 
 export interface StudentScriptEvaluation {
   id: string;
+  dbId?: string;
   examId: string;
   studentName: string;
   rollNumber: string;
+  enrollmentNumber: string;
+  subjectCode: string;
+  subjectName?: string;
+  assignedTeacherEmail?: string;
+  assignedTeacherName?: string;
+  subjectVerified?: boolean;
+  verifiedByEmail?: string;
   uploadedFile: string;
   processingStatus: ScriptProcessingStatus;
   progress: number;
@@ -173,6 +184,8 @@ export interface PlatformUser {
   password?: string;
   institution: string;
   department: string;
+  subjectName?: string;
+  subjectCode?: string;
   role: 'Administrator' | 'Teacher';
   isPrimaryAdmin?: boolean;
   status: 'Active' | 'Suspended';
