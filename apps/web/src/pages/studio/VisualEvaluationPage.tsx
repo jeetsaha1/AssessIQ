@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
+import { SequencePipeline } from '../../components/SequencePipeline';
 import { useAppState } from '../../context/AppStateContext';
 import type { DeductionItem, HighlightColor } from '../../types/domain';
 
@@ -195,12 +196,12 @@ export const VisualEvaluationPage: React.FC = () => {
 
   return (
     <WorkspaceLayout
-      title="Visual Answer-Sheet Evaluation"
+      title="Step 7: Ans Copy Evaluation"
       subtitle={`${exam.name} • ${exam.subject} • Checking Mode: ${exam.mode}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/evaluation-centre" className="btn-secondary text-xs">
-            <ArrowLeft className="h-3.5 w-3.5" /> Evaluation Centre
+            <ArrowLeft className="h-3.5 w-3.5" /> 6. Answer Copy OCR
           </Link>
           <button type="button" onClick={handleRequestFurtherReview} className="btn-secondary text-xs text-amber-700">
             <RotateCcw className="h-3.5 w-3.5" /> Request Further Review
@@ -208,9 +209,13 @@ export const VisualEvaluationPage: React.FC = () => {
           <button type="button" onClick={handleApproveEvaluation} className="btn-primary text-xs">
             <FileCheck2 className="h-3.5 w-3.5" /> Approve Evaluation
           </button>
+          <Link to="/results" className="btn-secondary text-xs">
+            8. CSV Generation →
+          </Link>
         </div>
       }
     >
+      <SequencePipeline activeStep={7} />
       {/* Student & Score Summary Header Strip */}
       <div className="saas-card p-4 mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4 text-xs">

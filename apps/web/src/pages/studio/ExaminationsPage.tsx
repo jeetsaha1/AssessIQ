@@ -23,8 +23,8 @@ export const ExaminationsPage: React.FC = () => {
       title="Examinations"
       subtitle="Create, configure, and manage all active and published examinations."
       actions={
-        <Link to="/examinations/create" className="btn-primary">
-          <FilePlus2 className="h-4 w-4" /> Create New Examination
+        <Link to="/examinations/create?step=1" className="btn-primary">
+          <FilePlus2 className="h-4 w-4" /> Start 1. Exam Details
         </Link>
       }
     >
@@ -78,16 +78,16 @@ export const ExaminationsPage: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2">
               <Link to="/answer-scripts" className="btn-secondary text-xs">
-                <UploadCloud className="h-3.5 w-3.5" /> Answer Scripts
+                <UploadCloud className="h-3.5 w-3.5" /> 5. Answer Copy
               </Link>
               <Link to="/evaluation-centre" className="btn-secondary text-xs">
-                <Activity className="h-3.5 w-3.5" /> Evaluation Centre
+                <Activity className="h-3.5 w-3.5" /> 6. Answer Copy OCR
               </Link>
               <Link to={`/evaluation/${exam.id}/stu-arjun`} className="btn-primary text-xs">
-                <ScanSearch className="h-3.5 w-3.5" /> Review
+                <ScanSearch className="h-3.5 w-3.5" /> 7. Ans Copy Evaluation
               </Link>
               <Link to="/results" className="btn-secondary text-xs">
-                <Table2 className="h-3.5 w-3.5" /> Results
+                <Table2 className="h-3.5 w-3.5" /> 8. CSV Generation
               </Link>
             </div>
           </div>

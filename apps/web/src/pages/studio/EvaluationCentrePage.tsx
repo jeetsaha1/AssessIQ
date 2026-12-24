@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
+import { SequencePipeline } from '../../components/SequencePipeline';
 import { useAppState } from '../../context/AppStateContext';
 import type { ScriptProcessingStatus, StudentScriptEvaluation } from '../../types/domain';
 
@@ -101,8 +102,8 @@ export const EvaluationCentrePage: React.FC = () => {
 
   return (
     <WorkspaceLayout
-      title="Evaluation Centre"
-      subtitle="Monitor live answer-script processing across every student, retry failed scans, or open scripts ready for review."
+      title="Step 6: Answer Copy OCR"
+      subtitle="Step 6 of 8 — Extract handwritten text via OCR and monitor processing progress before evaluation."
       actions={
         <>
           <button
@@ -128,14 +129,15 @@ export const EvaluationCentrePage: React.FC = () => {
       }
     >
       {/* Completion Banner when no processing/failed */}
+      <SequencePipeline activeStep={6} />
       {processingCount === 0 && failedCount === 0 && (
         <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-center justify-between text-xs text-emerald-900">
           <div className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600" />
-            Batch evaluation complete — all scripts processed cleanly.
+            OCR extraction complete — all student answer copies ready for evaluation.
           </div>
-          <Link to="/results" className="font-bold text-emerald-700 hover:underline">
-            Go to Consolidated Results
+          <Link to="/evaluation/exam-cs-2026/stu-arjun" className="font-bold text-emerald-700 hover:underline">
+            Proceed to 7. Ans Copy Evaluation →
           </Link>
         </div>
       )}
@@ -248,7 +250,7 @@ export const EvaluationCentrePage: React.FC = () => {
                 </button>
               ) : (
                 <Link to={`/evaluation/${s.examId}/${s.id}`} className="btn-primary py-1.5 px-3 text-xs">
-                  <ScanSearch className="h-3.5 w-3.5" /> Inspect Script
+                  <ScanSearch className="h-3.5 w-3.5" /> Evaluate Copy
                 </Link>
               )}
             </div>

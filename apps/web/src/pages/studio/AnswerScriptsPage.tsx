@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
+import { SequencePipeline } from '../../components/SequencePipeline';
 import { useAppState } from '../../context/AppStateContext';
 import { sanitizeTextInput, validateUploadedFile } from '../../utils/security';
 
@@ -138,9 +139,10 @@ export const AnswerScriptsPage: React.FC = () => {
 
   return (
     <WorkspaceLayout
-      title="Answer-Script Upload Centre"
-      subtitle="Upload individual PDFs, image sheets, or combined class PDFs and map each script to a student."
+      title="Step 5: Answer Copy"
+      subtitle="Step 5 of 8 — Upload individual PDFs, image sheets, or combined class PDFs and map each answer copy to a student."
     >
+      <SequencePipeline activeStep={5} />
       <div className="space-y-6">
         {/* Exam & Upload Mode Controls */}
         <div className="saas-card p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
@@ -324,7 +326,7 @@ export const AnswerScriptsPage: React.FC = () => {
             onClick={handleStartEvaluation}
             className="btn-primary px-6 py-3 shrink-0"
           >
-            <Play className="h-4 w-4" /> Start Evaluation
+            <Play className="h-4 w-4" /> Proceed to 6. Answer Copy OCR
           </button>
         </div>
       </div>

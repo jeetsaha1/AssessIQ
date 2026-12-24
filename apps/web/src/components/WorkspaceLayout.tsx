@@ -7,7 +7,6 @@ import {
   UploadCloud,
   Activity,
   AlertCircle,
-  Table2,
   BarChart3,
   History,
   Settings,
@@ -27,6 +26,10 @@ import {
   ShieldCheck,
   Crown,
   ExternalLink,
+  ScanSearch,
+  FileText,
+  FileSpreadsheet,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { useTheme } from '../context/ThemeContext';
@@ -34,12 +37,16 @@ import { ADMIN_SITE_URL, IS_ADMIN_PORTAL, TEACHER_SITE_URL } from '../config/por
 
 const BASE_SIDEBAR_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/examinations/create?step=1', label: '1. Exam Details', icon: FilePlus2 },
+  { to: '/examinations/create?step=2', label: '2. Upload Option', icon: UploadCloud },
+  { to: '/examinations/create?step=3', label: '3. Question Analysis', icon: ScanSearch },
+  { to: '/examinations/create?step=4', label: '4. Rubric', icon: ClipboardCheck },
+  { to: '/answer-scripts', label: '5. Answer Copy', icon: FileText },
+  { to: '/evaluation-centre', label: '6. Answer Copy OCR', icon: Activity },
+  { to: '/evaluation/exam-cs-2026/stu-arjun', label: '7. Ans Copy Evaluation', icon: CheckCircle2 },
+  { to: '/results', label: '8. CSV Generation', icon: FileSpreadsheet },
   { to: '/examinations', label: 'Examinations', icon: FolderKanban },
-  { to: '/examinations/create', label: 'Create Examination', icon: FilePlus2 },
-  { to: '/answer-scripts', label: 'Answer Scripts', icon: UploadCloud },
-  { to: '/evaluation-centre', label: 'Evaluation Centre', icon: Activity },
   { to: '/review-pending', label: 'Review Pending', icon: AlertCircle },
-  { to: '/results', label: 'Results', icon: Table2 },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/history', label: 'History', icon: History },
   { to: '/security', label: 'Security & Privacy', icon: ShieldCheck },
@@ -120,6 +127,18 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         ].slice(0, 6)
       : [];
 
+  const isNavItemActive = (to: string) => {
+    const currentFull = `${location.pathname}${location.search}`;
+    if (to.includes('?')) {
+      if (currentFull === to) return true;
+      return location.pathname === '/examinations/create' && !location.search && to.endsWith('step=1');
+    }
+    return (
+      location.pathname === to ||
+      (to.startsWith('/evaluation/') && location.pathname.startsWith('/evaluation/'))
+    );
+  };
+
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#090F20] text-slate-900 dark:text-slate-100 transition-colors">
       {/* Persistent Deep Navy Left Sidebar (Desktop) */}
@@ -141,9 +160,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {sidebarItems.map((item) => {
             const Icon = item.icon;
-            const active =
-              location.pathname === item.to ||
-              (item.to === '/evaluation-centre' && location.pathname.startsWith('/evaluation/'));
+            const active = isNavItemActive(item.to);
             return (
               <Link
                 key={item.to}
@@ -217,7 +234,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
               {sidebarItems.map((item) => {
                 const Icon = item.icon;
-                const active = location.pathname === item.to;
+                const active = isNavItemActive(item.to);
                 return (
                   <Link
                     key={item.to}

@@ -7,9 +7,6 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  UploadCloud,
-  ScanSearch,
-  Table2,
   ArrowRight,
   Activity,
   ShieldCheck,
@@ -86,8 +83,8 @@ export const DashboardPage: React.FC = () => {
       title="Teacher Dashboard"
       subtitle="Overview of active examinations, evaluation status, pending teacher approvals, and student performance."
       actions={
-        <Link to="/examinations/create" className="btn-primary">
-          <FilePlus2 className="h-4 w-4" /> Create New Examination
+        <Link to="/examinations/create?step=1" className="btn-primary">
+          <FilePlus2 className="h-4 w-4" /> 1. Exam Details
         </Link>
       }
     >
@@ -109,27 +106,25 @@ export const DashboardPage: React.FC = () => {
         })}
       </div>
 
-      {/* Quick Actions Bar */}
-      <div className="saas-card p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Quick Actions
+      {/* Sequential 8-Step Workflow Quick Actions */}
+      <div className="saas-card p-4 mb-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Evaluation Sequence (Steps 1 → 8)
+          </div>
+          <Link to="/security" className="text-xs font-medium text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 hover:underline">
+            <ShieldCheck className="h-3.5 w-3.5" /> Security Center
+          </Link>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Link to="/examinations/create" className="btn-primary text-xs">
-            <FilePlus2 className="h-3.5 w-3.5" /> Create Examination
-          </Link>
-          <Link to="/answer-scripts" className="btn-secondary text-xs">
-            <UploadCloud className="h-3.5 w-3.5 text-blue-500" /> Upload Answer Scripts
-          </Link>
-          <Link to="/evaluation/exam-cs-2026/stu-arjun" className="btn-secondary text-xs">
-            <ScanSearch className="h-3.5 w-3.5 text-indigo-500" /> Inspect Highlighted Script
-          </Link>
-          <Link to="/results" className="btn-secondary text-xs">
-            <Table2 className="h-3.5 w-3.5 text-emerald-500" /> Export Results
-          </Link>
-          <Link to="/security" className="btn-secondary text-xs">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Security Center
-          </Link>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          <Link to="/examinations/create?step=1" className="btn-primary text-xs justify-start">1. Exam Details</Link>
+          <Link to="/examinations/create?step=2" className="btn-secondary text-xs justify-start">2. Upload Option</Link>
+          <Link to="/examinations/create?step=3" className="btn-secondary text-xs justify-start">3. Question Analysis</Link>
+          <Link to="/examinations/create?step=4" className="btn-secondary text-xs justify-start">4. Rubric</Link>
+          <Link to="/answer-scripts" className="btn-secondary text-xs justify-start">5. Answer Copy</Link>
+          <Link to="/evaluation-centre" className="btn-secondary text-xs justify-start">6. Answer Copy OCR</Link>
+          <Link to="/evaluation/exam-cs-2026/stu-arjun" className="btn-secondary text-xs justify-start">7. Ans Copy Evaluation</Link>
+          <Link to="/results" className="btn-secondary text-xs justify-start">8. CSV Generation</Link>
         </div>
       </div>
 

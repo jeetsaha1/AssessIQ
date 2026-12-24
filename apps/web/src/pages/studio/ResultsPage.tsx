@@ -12,6 +12,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
+import { SequencePipeline } from '../../components/SequencePipeline';
 import { useAppState } from '../../context/AppStateContext';
 import { escapeCsvCell } from '../../utils/security';
 
@@ -126,12 +127,12 @@ export const ResultsPage: React.FC = () => {
 
   return (
     <WorkspaceLayout
-      title="Consolidated Results"
-      subtitle="Teacher-approved examination results with CSV, Excel, PDF, and AI-modification audit exports."
+      title="Step 8: CSV Generation"
+      subtitle="Step 8 of 8 — Generate and download consolidated CSV marks sheets alongside Excel and PDF reports."
       actions={
         <>
-          <button type="button" onClick={handleExportCsv} className="btn-secondary text-xs">
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" /> Export CSV
+          <button type="button" onClick={handleExportCsv} className="btn-primary text-xs">
+            <FileSpreadsheet className="h-3.5 w-3.5" /> Generate & Export CSV
           </button>
           <button
             type="button"
@@ -156,13 +157,14 @@ export const ResultsPage: React.FC = () => {
                 description: 'All approved student scores compiled for print/archive.',
               })
             }
-            className="btn-primary text-xs"
+            className="btn-secondary text-xs"
           >
             <FileText className="h-3.5 w-3.5" /> Consolidated PDF
           </button>
         </>
       }
     >
+      <SequencePipeline activeStep={8} />
       {/* Search & Filter */}
       <div className="saas-card p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-sm">

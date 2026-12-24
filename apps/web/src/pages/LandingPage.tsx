@@ -75,13 +75,15 @@ const KEY_FEATURES = [
   },
 ];
 
-const SIX_STEPS = [
-  { num: '01', title: 'Create Examination', desc: 'Set subject, class, date, total marks, and choose Easy, Moderate, or Hard checking.', accent: 'text-blue-600 dark:text-blue-400' },
-  { num: '02', title: 'Upload Question Paper', desc: 'Upload your PDF or image paper to automatically extract questions and sub-parts.', accent: 'text-indigo-600 dark:text-indigo-400' },
-  { num: '03', title: 'Approve Marking Scheme', desc: 'Review or refine AI-suggested model answers and marks distribution before locking.', accent: 'text-violet-600 dark:text-violet-400' },
-  { num: '04', title: 'Upload Answer Scripts', desc: 'Drag and drop student scripts and map roll numbers cleanly in a batch table.', accent: 'text-cyan-600 dark:text-cyan-400' },
-  { num: '05', title: 'Review AI Evaluation', desc: 'Inspect colour-coded highlights on original scans and accept, edit, or reject deductions.', accent: 'text-amber-600 dark:text-amber-400' },
-  { num: '06', title: 'Generate Results', desc: 'Approve final evaluations and export consolidated CSV, Excel, or student PDF reports.', accent: 'text-emerald-600 dark:text-emerald-400' },
+const WORKFLOW_STEPS = [
+  { num: '01', title: 'Exam Details', desc: 'Configure subject, class, date, maximum marks, and strictness preferences.', accent: 'text-blue-600 dark:text-blue-400' },
+  { num: '02', title: 'Upload Option', desc: 'Upload your PDF or image question paper to start structured extraction.', accent: 'text-indigo-600 dark:text-indigo-400' },
+  { num: '03', title: 'Question Analysis', desc: 'Automatically extract and verify questions, sub-parts, types, and marks.', accent: 'text-violet-600 dark:text-violet-400' },
+  { num: '04', title: 'Rubric', desc: 'Review and approve model answers, marking rubric, and expected deductions.', accent: 'text-purple-600 dark:text-purple-400' },
+  { num: '05', title: 'Answer Copy', desc: 'Upload student handwritten answer copies and map roll numbers cleanly.', accent: 'text-cyan-600 dark:text-cyan-400' },
+  { num: '06', title: 'Answer Copy OCR', desc: 'Run handwritten OCR extraction and monitor processing progress across copies.', accent: 'text-sky-600 dark:text-sky-400' },
+  { num: '07', title: 'Ans Copy Evaluation', desc: 'Inspect colour-coded highlights on original scans and approve final marks.', accent: 'text-amber-600 dark:text-amber-400' },
+  { num: '08', title: 'CSV Generation', desc: 'Export verified marks sheets directly to CSV, Excel, and PDF reports.', accent: 'text-emerald-600 dark:text-emerald-400' },
 ];
 
 const FAQS = [
@@ -399,12 +401,12 @@ export const LandingPage: React.FC = () => {
           <div className="max-w-2xl mb-12">
             <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Simple Guided Workflow</span>
             <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              Six structured steps with teacher control at every milestone
+              Eight sequential steps from exam setup to CSV generation
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {SIX_STEPS.map((st) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {WORKFLOW_STEPS.map((st) => (
               <div key={st.num} className="saas-card p-6 space-y-2.5">
                 <div className={`text-xs font-bold font-mono ${st.accent}`}>STEP {st.num}</div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">{st.title}</h3>

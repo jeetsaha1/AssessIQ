@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   UploadCloud,
@@ -13,17 +13,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import { WorkspaceLayout } from '../../components/WorkspaceLayout';
+import { SequencePipeline } from '../../components/SequencePipeline';
 import { useAppState } from '../../context/AppStateContext';
 import type { CheckingMode, Examination, QuestionSchemeItem } from '../../types/domain';
-
-const STEP_LABELS = [
-  '1. Examination Details',
-  '2. Evaluation Preferences',
-  '3. Question Paper Upload',
-  '4. Question Paper Analysis',
-  '5. Marking Scheme',
-  '6. Examination Ready',
-];
 
 const INITIAL_EXTRACTED: QuestionSchemeItem[] = [
   {
@@ -58,11 +50,19 @@ const INITIAL_EXTRACTED: QuestionSchemeItem[] = [
 
 export const CreateExaminationPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { addExamination, pushToast } = useAppState();
 
-  const [step, setStep] = useState(0);
+  const rawStep = Number(searchParams.get('step') || '1');
+  const activeSetupStep = Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 4 ? rawStep : 1;
+  const step = activeSetupStep - 1;
 
-  // Step 1
+  const goToStep = (zeroIdx: number) => {
+    const clamped = Math.max(0, Math.min(3, zeroIdx));
+    setSearchParams({ step: String(clamped + 1) });
+  };
+
+  // Step 1: Exam details + strictness mode
   const [name, setName] = useState('Object-Oriented Systems — Unit Test 1');
   const [subject, setSubject] = useState('Computer Science');
   const [classSemester, setClassSemester] = useState('B.Tech Semester III — Section A');
@@ -71,11 +71,9 @@ export const CreateExaminationPage: React.FC = () => {
   const [maxMarks, setMaxMarks] = useState(10);
   const [totalQuestions, setTotalQuestions] = useState(2);
   const [rosterFile, setRosterFile] = useState<string>('CS_Sem3_Roster.csv (Optional)');
-
-  // Step 2
   const [mode, setMode] = useState<CheckingMode>('Moderate Check');
 
-  // Step 3
+  // Step 2: Upload option
   const [paperFile, setPaperFile] = useState<{ name: string; pages: number; size: string } | null>({
     name: 'OOP_UnitTest1_QuestionPaper.pdf',
     pages: 2,
@@ -84,7 +82,7 @@ export const CreateExaminationPage: React.FC = () => {
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzed, setAnalyzed] = useState(true);
 
-  // Step 4 & 5
+  // Step 3 & 4: Question Analysis & Rubric
   const [questions, setQuestions] = useState<QuestionSchemeItem[]>(INITIAL_EXTRACTED);
   const [schemeApproved, setSchemeApproved] = useState(false);
 
@@ -94,8 +92,8 @@ export const CreateExaminationPage: React.FC = () => {
     setTimeout(() => {
       setAnalyzing(false);
       setAnalyzed(true);
-      pushToast({ type: 'success', title: 'Question paper analyzed', description: `Extracted ${questions.length} questions.` });
-      setStep(3);
+      pushToast({ type: 'success', title: 'Question Analysis Complete', description: `Extracted ${questions.length} questions.` });
+      goToStep(2);
     }, 900);
   };
 
@@ -108,8 +106,8 @@ export const CreateExaminationPage: React.FC = () => {
     setSchemeApproved(true);
     pushToast({
       type: 'success',
-      title: 'Marking Scheme Approved',
-      description: 'You can now finalize the examination and upload student answer scripts.',
+      title: 'Rubric Approved',
+      description: 'Rubric is locked. Proceed to Step 5: Answer Copy.',
     });
   };
 
@@ -138,85 +136,73 @@ export const CreateExaminationPage: React.FC = () => {
     navigate('/answer-scripts');
   };
 
+  const stepTitles = [
+    'Exam Details',
+    'Upload Option',
+    'Question Analysis',
+    'Rubric',
+  ];
+
   return (
     <WorkspaceLayout
-      title="Create New Examination"
-      subtitle="Guided 6-step setup from examination details and strictness preferences to approved marking scheme."
+      title={`Step ${activeSetupStep}: ${stepTitles[step]}`}
+      subtitle="Follow the guided sequence: Exam Details → Upload Option → Question Analysis → Rubric → Answer Copy → Answer Copy OCR → Ans Copy Evaluation → CSV Generation."
       actions={
-        <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-          Selected Mode: {mode}
+        <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+          Mode: {mode}
         </span>
       }
     >
-      {/* Stepper */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-6">
-        {STEP_LABELS.map((label, idx) => {
-          const disabled = idx === 5 && !schemeApproved;
-          return (
-            <button
-              key={label}
-              type="button"
-              disabled={disabled}
-              onClick={() => setStep(idx)}
-              className={`p-3 rounded-lg border text-left text-xs font-semibold transition-all ${
-                step === idx
-                  ? 'bg-[#0B132B] text-white border-[#0B132B]'
-                  : idx < step || (idx === 4 && schemeApproved)
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-white border-slate-200 text-slate-600 disabled:opacity-50'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span>{label}</span>
-                {idx < step && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      <SequencePipeline activeStep={activeSetupStep} onSelectSetupStep={(n) => goToStep(n - 1)} />
 
       <div className="saas-card p-6 sm:p-8 space-y-6">
-        {/* STEP 1 */}
+        {/* STEP 1: EXAM DETAILS */}
         {step === 0 && (
-          <div className="space-y-5">
-            <h2 className="text-lg font-bold text-slate-900">Step 1: Examination Details</h2>
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Step 1: Exam Details</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Configure examination metadata, maximum marks, optional student roster, and strictness level.
+              </p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Examination Name</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Examination Name</label>
                 <input value={name} onChange={(e) => setName(e.target.value)} className="input-field" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Subject</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Subject</label>
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} className="input-field" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Class / Semester</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Class / Semester</label>
                 <input value={classSemester} onChange={(e) => setClassSemester(e.target.value)} className="input-field" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Academic Year</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Academic Year</label>
                 <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className="input-field" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Examination Date</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Examination Date</label>
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input-field" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Maximum Marks</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Maximum Marks</label>
                   <input type="number" value={maxMarks} onChange={(e) => setMaxMarks(Number(e.target.value))} className="input-field" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Total Questions</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Total Questions</label>
                   <input type="number" value={totalQuestions} onChange={(e) => setTotalQuestions(Number(e.target.value))} className="input-field" />
                 </div>
               </div>
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Optional Student Roster</label>
-              <div className="flex items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs">
-                <span className="text-slate-700 font-medium">{rosterFile}</span>
-                <label className="cursor-pointer font-semibold text-blue-600 hover:underline">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Optional Student Roster</label>
+              <div className="flex items-center justify-between rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0D142B] px-4 py-3 text-xs">
+                <span className="text-slate-700 dark:text-slate-300 font-medium">{rosterFile}</span>
+                <label className="cursor-pointer font-semibold text-blue-600 dark:text-blue-400 hover:underline">
                   Choose CSV
                   <input
                     type="file"
@@ -230,82 +216,76 @@ export const CreateExaminationPage: React.FC = () => {
                 </label>
               </div>
             </div>
+
+            {/* Evaluation Checking Mode integrated in Exam Details */}
+            <div className="pt-2 space-y-3">
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Checking Strictness Preference</div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    key: 'Easy Check' as CheckingMode,
+                    badge: 'Lenient & Supportive',
+                    color: 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30',
+                    pill: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200',
+                    desc: 'Recognizes substantially correct concepts with generous partial credit.',
+                  },
+                  {
+                    key: 'Moderate Check' as CheckingMode,
+                    badge: 'Balanced Standard',
+                    color: 'border-blue-600 bg-blue-50/40 dark:bg-blue-950/30',
+                    pill: 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200',
+                    desc: 'Balanced evaluation of conceptual accuracy, completeness, and structure.',
+                  },
+                  {
+                    key: 'Hard Check' as CheckingMode,
+                    badge: 'Strict Academic Rigour',
+                    color: 'border-slate-900 dark:border-indigo-400 bg-slate-100/70 dark:bg-indigo-950/30',
+                    pill: 'bg-slate-200 text-slate-900 dark:bg-indigo-900/60 dark:text-indigo-200',
+                    desc: 'Strict terminology, full reasoning, and minimal partial credit.',
+                  },
+                ].map((opt) => {
+                  const selected = mode === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setMode(opt.key)}
+                      className={`text-left rounded-xl p-4 border-2 transition-all space-y-2 ${
+                        selected
+                          ? `${opt.color} shadow-sm`
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D142B] hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${opt.pill}`}>
+                          {opt.badge}
+                        </span>
+                        {selected && <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">{opt.key}</h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
 
-        {/* STEP 2 */}
+        {/* STEP 2: UPLOAD OPTION */}
         {step === 1 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Step 2: Evaluation Preferences</h2>
-              <p className="text-sm text-slate-600 mt-1">
-                Choose the evaluation strictness for this examination. This setting remains visible throughout grading.
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Step 2: Upload Option (Question Paper)</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Upload the examination question paper to extract questions for Question Analysis.
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {[
-                {
-                  key: 'Easy Check' as CheckingMode,
-                  badge: 'Lenient & Supportive',
-                  color: 'border-emerald-500 bg-emerald-50/40',
-                  pill: 'bg-emerald-100 text-emerald-800',
-                  desc: 'A relatively lenient assessment that recognizes substantially correct concepts and provides appropriate partial credit.',
-                  strictness: 'Generous partial credit, accepts informal wording, minor unit/notation slips tolerated.',
-                },
-                {
-                  key: 'Moderate Check' as CheckingMode,
-                  badge: 'Balanced Standard',
-                  color: 'border-blue-600 bg-blue-50/40',
-                  pill: 'bg-blue-100 text-blue-800',
-                  desc: 'A balanced assessment that considers conceptual correctness, explanation quality, completeness and technical accuracy.',
-                  strictness: 'Core terminology expected, structured partial credit, moderate penalty on calculation slips.',
-                },
-                {
-                  key: 'Hard Check' as CheckingMode,
-                  badge: 'Strict Academic Rigour',
-                  color: 'border-slate-900 bg-slate-100/70',
-                  pill: 'bg-slate-200 text-slate-900',
-                  desc: 'A stricter assessment emphasizing technical correctness, essential concepts, proper reasoning and completeness.',
-                  strictness: 'Exact technical terminology required, minimal partial credit, method-only marks for calculation errors.',
-                },
-              ].map((opt) => {
-                const selected = mode === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setMode(opt.key)}
-                    className={`text-left rounded-xl p-5 border-2 transition-all space-y-3 ${
-                      selected ? `${opt.color} shadow-sm` : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${opt.pill}`}>
-                        {opt.badge}
-                      </span>
-                      {selected && <CheckCircle2 className="h-4.5 w-4.5 text-blue-600" />}
-                    </div>
-                    <h3 className="text-base font-bold text-slate-900">{opt.key}</h3>
-                    <p className="text-xs text-slate-700 leading-relaxed">{opt.desc}</p>
-                    <div className="pt-2 border-t border-slate-200/80 text-[11px] text-slate-600">
-                      <strong>Strictness:</strong> {opt.strictness}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
-        {/* STEP 3 */}
-        {step === 2 && (
-          <div className="space-y-5">
-            <h2 className="text-lg font-bold text-slate-900">Step 3: Question Paper Upload</h2>
-
-            <label className="block rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 p-8 text-center cursor-pointer transition-colors">
-              <UploadCloud className="h-9 w-9 text-blue-600 mx-auto mb-2" />
-              <div className="text-sm font-semibold text-slate-900">Drag and drop your question paper here, or click to browse</div>
-              <div className="text-xs text-slate-500 mt-1">Accepted formats: PDF, JPG, JPEG, PNG</div>
+            <label className="block rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 bg-slate-50 dark:bg-[#0D142B] p-8 text-center cursor-pointer transition-colors">
+              <UploadCloud className="h-9 w-9 text-blue-600 dark:text-blue-400 mx-auto mb-2" />
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">Drag and drop your question paper here, or click to browse</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Accepted formats: PDF, JPG, JPEG, PNG</div>
               <input
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
@@ -321,20 +301,20 @@ export const CreateExaminationPage: React.FC = () => {
             </label>
 
             {paperFile && (
-              <div className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-[#0D142B]">
                 <div className="flex items-start gap-3">
-                  <div className="h-12 w-10 rounded bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+                  <div className="h-12 w-10 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
                     <FileText className="h-5 w-5" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">{paperFile.name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">{paperFile.name}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       {paperFile.pages} pages • {paperFile.size} • Status:{' '}
-                      <span className="text-emerald-700 font-semibold">Uploaded & Ready</span>
+                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Uploaded & Ready</span>
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="btn-secondary text-xs cursor-pointer">
                     <RefreshCw className="h-3.5 w-3.5" /> Replace
                     <input
@@ -361,7 +341,7 @@ export const CreateExaminationPage: React.FC = () => {
                     className="btn-primary text-xs"
                   >
                     {analyzing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    {analyzing ? 'Analyzing...' : 'Analyze Question Paper'}
+                    {analyzing ? 'Analyzing...' : 'Run Question Analysis'}
                   </button>
                 </div>
               </div>
@@ -369,18 +349,18 @@ export const CreateExaminationPage: React.FC = () => {
           </div>
         )}
 
-        {/* STEP 4 */}
-        {step === 3 && (
+        {/* STEP 3: QUESTION ANALYSIS */}
+        {step === 2 && (
           <div className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Step 4: Question Paper Analysis</h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Verify and edit extracted question statements, maximum marks, and question types.
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Step 3: Question Analysis</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Verify and edit extracted question statements, maximum marks, and question types before generating the Rubric.
                 </p>
               </div>
               {analyzed && (
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   {questions.length} Questions Extracted
                 </span>
               )}
@@ -388,14 +368,14 @@ export const CreateExaminationPage: React.FC = () => {
 
             <div className="space-y-4">
               {questions.map((q) => (
-                <div key={q.id} className="rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+                <div key={q.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3 bg-slate-50/50 dark:bg-[#0D142B]">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded bg-[#0B132B] text-white text-xs font-bold">{q.number}</span>
+                      <span className="px-2.5 py-1 rounded bg-[#0B132B] text-white text-xs font-bold border border-slate-700">{q.number}</span>
                       <select
                         value={q.type}
                         onChange={(e) => updateQuestion(q.id, { type: e.target.value as QuestionSchemeItem['type'] })}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium"
+                        className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111933] px-2.5 py-1 text-xs font-medium"
                       >
                         <option>Descriptive</option>
                         <option>Numerical</option>
@@ -404,12 +384,12 @@ export const CreateExaminationPage: React.FC = () => {
                       </select>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="text-slate-600 font-medium">Max Marks:</span>
+                      <span className="text-slate-600 dark:text-slate-400 font-medium">Max Marks:</span>
                       <input
                         type="number"
                         value={q.maxMarks}
                         onChange={(e) => updateQuestion(q.id, { maxMarks: Number(e.target.value) })}
-                        className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-center"
+                        className="w-16 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111933] px-2 py-1 text-xs font-bold text-center"
                       />
                     </div>
                   </div>
@@ -420,7 +400,7 @@ export const CreateExaminationPage: React.FC = () => {
                     className="input-field text-sm"
                   />
                   {q.subQuestions && (
-                    <div className="text-xs text-slate-600">
+                    <div className="text-xs text-slate-600 dark:text-slate-400">
                       <strong>Sub-questions:</strong> {q.subQuestions.join(' • ')}
                     </div>
                   )}
@@ -430,44 +410,54 @@ export const CreateExaminationPage: React.FC = () => {
           </div>
         )}
 
-        {/* STEP 5 */}
-        {step === 4 && (
+        {/* STEP 4: RUBRIC */}
+        {step === 3 && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Step 5: Suggested Answers & Marking Scheme</h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Review and refine the suggested answers and grading criteria. Approval is required before answer scripts can be evaluated.
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Step 4: Rubric & Marking Scheme</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Review and approve the suggested model answers and rubric criteria before uploading Answer Copies.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleApproveScheme}
-                className={schemeApproved ? 'btn-navy text-xs' : 'btn-primary text-xs'}
-              >
-                <ShieldCheck className="h-4 w-4" />
-                {schemeApproved ? 'Marking Scheme Approved' : 'Approve Marking Scheme'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleApproveScheme}
+                  className={schemeApproved ? 'btn-navy text-xs' : 'btn-primary text-xs'}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  {schemeApproved ? 'Rubric Approved' : 'Approve Rubric'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!schemeApproved}
+                  onClick={handleProceedToScripts}
+                  className="btn-primary text-xs"
+                >
+                  Save & Proceed to 5. Answer Copy <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             {!schemeApproved && (
-              <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800 font-medium">
-                This examination cannot proceed to answer-script evaluation until you click <strong>Approve Marking Scheme</strong>.
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-4 py-3 text-xs text-amber-800 dark:text-amber-300 font-medium">
+                Click <strong>Approve Rubric</strong> to lock your marking rubric before proceeding to Step 5 (Answer Copy).
               </div>
             )}
 
             <div className="space-y-4">
               {questions.map((q) => (
-                <div key={q.id} className="rounded-xl border border-slate-200 p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm font-bold text-slate-900">
+                <div key={q.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">
                       {q.number}: {q.statement}
                     </div>
-                    <span className="text-xs font-bold text-blue-600 shrink-0">{q.maxMarks} Marks</span>
+                    <span className="text-xs font-bold text-blue-600 dark:text-blue-400 shrink-0">{q.maxMarks} Marks</span>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Suggested Model Answer</label>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Suggested Model Answer</label>
                     <textarea
                       rows={2}
                       value={q.modelAnswer}
@@ -478,7 +468,7 @@ export const CreateExaminationPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Important Concepts</label>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Important Concepts</label>
                       <input
                         value={q.importantConcepts.join(', ')}
                         onChange={(e) =>
@@ -490,7 +480,7 @@ export const CreateExaminationPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Marks Distribution</label>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Marks Distribution</label>
                       <input
                         value={q.marksDistribution}
                         onChange={(e) => updateQuestion(q.id, { marksDistribution: e.target.value })}
@@ -498,7 +488,7 @@ export const CreateExaminationPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Acceptable Alternative Answers</label>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Acceptable Alternative Answers</label>
                       <input
                         value={q.acceptableAlternatives}
                         onChange={(e) => updateQuestion(q.id, { acceptableAlternatives: e.target.value })}
@@ -506,7 +496,7 @@ export const CreateExaminationPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Common Mistakes to Watch For</label>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Common Mistakes to Watch For</label>
                       <input
                         value={q.commonMistakes}
                         onChange={(e) => updateQuestion(q.id, { commonMistakes: e.target.value })}
@@ -520,64 +510,35 @@ export const CreateExaminationPage: React.FC = () => {
           </div>
         )}
 
-        {/* STEP 6 */}
-        {step === 5 && (
-          <div className="space-y-5">
-            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-5 flex items-start gap-3">
-              <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
-              <div>
-                <h2 className="text-base font-bold text-emerald-900">Examination Ready for Answer Scripts</h2>
-                <p className="text-xs text-emerald-800 mt-1">
-                  All examination details, strictness preferences, and marking criteria are approved.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-              {[
-                ['Examination Name', name],
-                ['Subject & Class', `${subject} • ${classSemester}`],
-                ['Question Paper', `${paperFile?.name || 'Uploaded'} (${paperFile?.pages || 1} pages)`],
-                ['Evaluation Mode', mode],
-                ['Total Marks', `${maxMarks} Marks`],
-                ['Approved Marking Scheme', `${questions.length} Questions Locked`],
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-lg border border-slate-200 p-4 bg-slate-50">
-                  <div className="text-xs text-slate-500">{k}</div>
-                  <div className="font-bold text-slate-900 mt-1">{v}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end">
-              <button type="button" onClick={handleProceedToScripts} className="btn-primary">
-                Proceed to Upload Student Answer Scripts <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Bottom Step Controls */}
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <button
             type="button"
             disabled={step === 0}
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            onClick={() => goToStep(step - 1)}
             className="btn-secondary text-xs"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back
           </button>
-          <span className="text-xs text-slate-500">
-            Step {step + 1} of {STEP_LABELS.length}
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Step {activeSetupStep} of 8 ({stepTitles[step]})
           </span>
-          {step < 5 && (
+          {step < 3 ? (
             <button
               type="button"
-              disabled={step === 4 && !schemeApproved}
-              onClick={() => setStep((s) => Math.min(5, s + 1))}
+              onClick={() => goToStep(step + 1)}
               className="btn-primary text-xs"
             >
-              Continue <ArrowRight className="h-3.5 w-3.5" />
+              Next: {stepTitles[step + 1]} <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!schemeApproved}
+              onClick={handleProceedToScripts}
+              className="btn-primary text-xs"
+            >
+              Next: 5. Answer Copy <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
